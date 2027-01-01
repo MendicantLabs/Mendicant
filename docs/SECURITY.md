@@ -38,7 +38,14 @@ Trust boundaries:
    and Armory binaries execute untrusted code paths; custom tools quarantine and
    trust labels are enforced at ToolGate (quarantined tools blocked at invoke
    time, including alias canonicalization). Tool quarantine is an execution gate,
-   not an OS sandbox.
+   not an OS sandbox. Subprocess environments (local executor and MCP stdio)
+   strip interpreter/loader injection variables (`BASH_ENV`, `ENV`,
+   `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `NODE_OPTIONS`, `PERL5LIB`,
+   `PERL5OPT`, `RUBYOPT`, `LD_*`, `DYLD_*`) plus app configuration
+   (`MENDICANT_*`, `DATABASE_URL`) via a shared blocklist while preserving
+   legitimate API-key variables such as `GITHUB_TOKEN`/`OPENAI_API_KEY`. The
+   legacy host-execution modules (`agent_host.py`, `custom_mcp.py`) were removed
+   in remediation; all tool execution flows through the sandboxed runtime.
 
 ## 2. Authorization, scope, and audit
 
@@ -53,6 +60,30 @@ Trust boundaries:
 - **Policy gate matrix:** combines tool category, scope zone, autonomy mode
   (`guided` vs `auto` family), `auto_approve`, `always_ask_categories` (which
   override `auto_approve` unless covered by trusted rules), and trusted rules.
+- **Fail-closed hardening (security review remediation):**
+  - Custom `custom__*` tools get scope evaluation on the concrete argument
+    tokens AFTER argv template substitution (bare IPs, hostnames, CIDRs, and
+    `key=value` forms), not only `https?://` substrings; the executor backstop
+    re-checks every target-like token before running.
+  - Armory target-list flags (`-iL`, `--input-list`, `-iR`, `-l`/`--list`,
+    `-K`/`--config`, and catalog equivalents) never open files on the host:
+    `-iR` random targets are blocked by scope and file-based lists require
+    approval in every mode. Armory `flags` dicts are folded into the canonical
+    argv before policy extraction, so flag-only targets are no longer phantom.
+  - Opaque/obfuscated bash (`$(...)`, backticks, `${...}`, inline interpreter
+    code such as `python3 -c` / `perl -e` / `node -e`) is never auto-approved
+    in `guided`/recon modes and trusted rules cannot waive that approval.
+  - When an engagement sets `allowed_ports`, ports parsed from bash/armory
+    argv (`-p`, `--port`, `--ports`, positional `nc` ports) must all fall in
+    the allow list; malformed or unresolvable ports fail closed.
+  - Trusted rules are session-scoped and expirable (Alembic revision
+    `0011_session_trusted_rules`); engagement-wide rules use an empty
+    `session_id`. Tool-wide shell rules never waive `high_impact` or package
+    installs.
+  - Workspace file operations (list/download/upload/delete) resolve paths
+    inside the engagement root and reject any target that resolves under the
+    protected `.artifacts` directory, including symlink indirection; deleting
+    a symlink removes the link itself, never its target.
 - **Emergency stops:** global `/api/emergency-stop` (and clear) and per-task
   `/api/tasks/{id}/emergency-stop` are audited (`policy.emergency_stop_all`,
   `policy.stop_cleared`, `task.emergency_stop` in `mendicant/engine/manager.py`).
@@ -120,6 +151,12 @@ than claiming isolation that `bridge_egress` does not provide:
 - Backups contain SQLite contents (including stored encrypted or provider
   references) and artifact evidence blobs; protect backup zips like secrets.
   Backups intentionally exclude MITM CA private keys and `.env`.
+- Online restore is bomb-resistant: every extracted member's manifest-declared
+  size must be a non-negative int that agrees with the zip central directory,
+  and per-member plus cumulative uncompressed bounds and an available-disk-space
+  check are enforced BEFORE extraction; the extraction copy itself is capped at
+  the declared size. Control files (`manifest.json`, `SHA256SUMS`) are read
+  through byte caps instead of being loaded whole.
 - HTML report export escapes HTML entities and sets meta CSP
   `default-src 'none'; style-src 'unsafe-inline'; img-src data:`. Markdown UI
   rendering sanitizes HTML via `rehype-sanitize` and blocks `javascript:` URLs

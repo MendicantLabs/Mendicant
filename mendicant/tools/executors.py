@@ -15,7 +15,7 @@ from typing import Any, Protocol
 from sqlalchemy.engine import make_url
 
 from mendicant.db.base import default_data_dir
-from mendicant.security.env import is_secret_env_key
+from mendicant.security.env import is_blocked_env_key
 
 
 @dataclass
@@ -103,9 +103,10 @@ def _clean_local_env(workspace_root: Path, extra: dict | None) -> dict[str, str]
         k = str(key)
         if not k or "\0" in k or "=" in k:
             continue
-        # H-05: shared secret/blocklist predicate (MENDICANT_*, LD_*,
-        # DATABASE_URL, *_TOKEN/_SECRET/_KEY/_PASSWORD/_PASS/_CREDENTIAL).
-        if is_secret_env_key(k):
+        # H-05: shared blocklist predicate -- interpreter/loader injection
+        # vars (BASH_ENV, PYTHONPATH, NODE_OPTIONS, DYLD_*, LD_*) and app
+        # config (MENDICANT_*, DATABASE_URL). API keys are preserved.
+        if is_blocked_env_key(k):
             continue
         clean[k] = str(val)
     return clean
