@@ -43,7 +43,7 @@ jobs:
 
       - name: Upload E2E and Lighthouse failure artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failure-artifacts
           retention-days: 14
