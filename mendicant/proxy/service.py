@@ -281,6 +281,7 @@ class ProxyRuntime:
         spool: SpoolBuffer,
         internal_token: str,
         control_cidrs: list[str] | None = None,
+        extra_loopback_deny_ports: set[int] | None = None,
         ssl_insecure: bool = False,
         port_range: tuple[int, int] = (PROXY_PORT_MIN, PROXY_PORT_MAX),
         start_masters: bool = True,
@@ -289,6 +290,7 @@ class ProxyRuntime:
         self.spool = spool
         self.internal_token = internal_token
         self.control_cidrs = list(control_cidrs or [])
+        self.extra_loopback_deny_ports = set(extra_loopback_deny_ports or ())
         self.ssl_insecure = bool(ssl_insecure)
         self.port_range = port_range
         self.start_masters = bool(start_masters)
@@ -370,6 +372,7 @@ class ProxyRuntime:
         return ProxyUpstreamACL(
             spec["scope_rules"],
             control_cidrs=self.control_cidrs,
+            extra_loopback_deny_ports=self.extra_loopback_deny_ports,
             resolve_dns=True,
         )
 
@@ -800,6 +803,21 @@ def _ingest_subnet_cidr(ingest_ip: str) -> str | None:
     return None
 
 
+def parse_extra_loopback_deny_ports(raw: str | None) -> set[int]:
+    """Parse comma-separated extra loopback deny ports (1..65535). Fails fast on invalid input."""
+    out: set[int] = set()
+    for part in (raw or "").split(","):
+        tok = part.strip()
+        if not tok:
+            continue
+        if not tok.isdigit() or not (1 <= int(tok) <= 65535):
+            raise ValueError(
+                f"invalid MENDICANT_PROXY_EXTRA_LOOPBACK_DENY_PORTS entry: {part!r}"
+            )
+        out.add(int(tok))
+    return out
+
+
 async def main_async() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     token = os.environ.get("MENDICANT_INTERNAL_TOKEN") or ""
@@ -809,6 +827,12 @@ async def main_async() -> None:
     ca_dir = Path(os.environ.get("MENDICANT_PROXY_CA_DIR") or "/data/proxy")
     ingest_url = os.environ.get("MENDICANT_APP_INGEST_URL") or "http://app:8787/internal/traffic/ingest"
     control_cidrs = [c.strip() for c in (os.environ.get("MENDICANT_CONTROL_NET_CIDRS") or "").split(",") if c.strip()]
+    try:
+        extra_loopback_deny_ports = parse_extra_loopback_deny_ports(
+            os.environ.get("MENDICANT_PROXY_EXTRA_LOOPBACK_DENY_PORTS")
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     ssl_insecure = (os.environ.get("MENDICANT_PROXY_SSL_INSECURE") or "").strip().lower() in ("1", "true", "yes")
     if ssl_insecure:
         logger.warning("MENDICANT_PROXY_SSL_INSECURE enabled: upstream TLS verification disabled (lab-only setting)")
@@ -837,6 +861,7 @@ async def main_async() -> None:
         spool=spool,
         internal_token=token,
         control_cidrs=control_cidrs,
+        extra_loopback_deny_ports=extra_loopback_deny_ports,
         ssl_insecure=ssl_insecure,
         start_masters=True,
     )
