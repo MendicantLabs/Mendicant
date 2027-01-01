@@ -100,14 +100,18 @@ for p in "${EXCLUDED_PATHS[@]}"; do
     fi
 done
 
-# --- commit the sync (skip if nothing changed) -------------------------------
-if git diff --cached --quiet; then
-    echo "sync_main: $MAIN_BRANCH already in sync with $SRC ($DEV_SHA); nothing to do"
-else
+# --- commit the sync ----------------------------------------------------------
+# Commit whenever a merge happened (MERGE_HEAD — even when the resolved tree
+# happens to equal main's current tree, e.g. a dev-only test change resolving
+# to a deletion) or dev-only paths were stripped. "Already up to date" merges
+# leave no MERGE_HEAD, so idempotent re-runs stay no-ops.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 || [[ -n "$stripped" ]]; then
     git commit -q -m "Merge $SRC into $MAIN_BRANCH (operator release from $DEV_SHA)" \
         -m "Operator release tree = $SRC@$DEV_SHA minus dev-only paths:${stripped:- (none)}." \
         -m "Test suites and dev-only material live on $SRC; run them there, not on $MAIN_BRANCH."
     echo "sync_main: $MAIN_BRANCH updated -> $(git rev-parse --short HEAD)"
+else
+    echo "sync_main: $MAIN_BRANCH already in sync with $SRC ($DEV_SHA); nothing to do"
 fi
 
 # --- invariant report: what main is missing relative to dev ------------------
