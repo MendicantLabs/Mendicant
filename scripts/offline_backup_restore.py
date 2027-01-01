@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stdlib-only offline SQLite + artifact blob backup/restore (M2).
 
-Used by ``backup.sh`` and ``restore.sh`` (on the host or via ``docker compose
-exec`` / ``docker compose run`` inside the app container). Uses SQLite's online
+Run on the host or via ``docker compose exec`` / ``docker compose run``
+inside the app container. Uses SQLite's online
 ``.backup()`` API, verifies SHA-256 for the DB and every evidence blob in
 ``manifest.json`` and ``SHA256SUMS``, checks ``integrity_check`` and
 ``foreign_key_check``, and refuses to overwrite a database whose server lock

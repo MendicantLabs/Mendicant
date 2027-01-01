@@ -148,7 +148,6 @@ for file-backed DBs; sleeps 60s before first tick):
   `backups/mendicant-backup-<UTCstamp>-<6hex>.zip`. Writes `backup.created` audit.
 - `GET /api/backups` lists manual and auto backups; download via
   `GET /api/backups/{filename}/download` (writes `backup.downloaded` audit).
-- `backup.sh` wraps host-side backup for Compose deployments (see script header).
 
 ### Offline backup (stdlib-only, server stopped or live DB snapshot)
 
@@ -204,13 +203,16 @@ health (`integrity_check` + FK check); if target DB already exists writes a
 pre-restore backup into `--backups-dir`; swaps in staged DB atomically (removing
 stale `-wal`/`-shm` of target), restores artifact blobs with SHA-256 re-check, and
 re-verifies integrity after swap. Returns JSON `{"restored": true, "integrity": "ok", ...}`.
-`restore.sh` is the Compose wrapper (stages world-readable archive copy in its
-own `0755` dir so container UID `10001` can read it, and restarts/waits `/api/ready`).
+For Compose deployments, copy the archive into the `mendicant-data` volume, stop
+the `app` service to release the SQLite `flock`, then run the script in a
+one-shot container (`docker compose run --rm app python
+scripts/offline_backup_restore.py restore --db <db-path> --archive
+<archive-path>`); finally start the stack again and confirm `GET /api/ready`.
 
 ### Restore drill checklist (recommended monthly and after upgrades)
 
 1. Copy the latest auto or manual zip to a scratch directory on a second machine
-   (or separate mount), alongside `THIRD_PARTY_NOTICES`/docs not required.
+   (or separate mount); docs and notices files are not required.
 2. Run `offline_backup_restore.py restore` against a fresh scratch `target.db`
    path (no running server there).
 3. Confirm exit 0 and JSON `"integrity": "ok"`.
@@ -233,14 +235,16 @@ own `0755` dir so container UID `10001` can read it, and restarts/waits `/api/re
     (if insufficient, migration raises `RuntimeError` naming required vs free bytes),
   - online SQLite backup snapshot written under DB backups area before upgrade.
 - Recommended manual pre-upgrade sequence anyway:
-  1. `./backup.sh` or online `POST /api/system/backup` (snapshot tasks quiet).
+  1. Online `POST /api/system/backup` (snapshot tasks quiet) or a stdlib-only
+     `scripts/offline_backup_restore.py backup` snapshot.
   2. Record current image tag and image digest (`docker compose images app`).
   3. Pull/unpack new package and run Compose build (`docker compose build app` or `./install.sh`); start stack; confirm `GET /api/ready` returns ready and Alembic revision is head (`alembic current`).
   4. Smoke check: login, `/api/tasks` list loads, open GUI dashboard, run one backup.
 - **Rollback procedure** (never rely on Alembic downgrade for production):
   1. `docker compose stop app` (and pause/stop workers).
-  2. Restore the pre-migration/pre-upgrade snapshot using `restore.sh` or
-     `scripts/offline_backup_restore.py restore` onto the data volume DB path.
+  2. Restore the pre-migration/pre-upgrade snapshot using
+     `scripts/offline_backup_restore.py restore` (or `POST /api/system/restore`)
+     onto the data volume DB path.
   3. Re-pin previous image tag/digest in `.env`/compose override and start stack.
   4. Verify `/api/ready` and login. Restore original `proxy-data` CA if TLS trust
      consistency with previously pinned external clients matters.

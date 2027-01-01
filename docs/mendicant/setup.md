@@ -137,7 +137,8 @@ fleet or MCP background processes. Default fixture path is
 
 ## Upgrading an existing Compose deployment
 
-1. Pause active assessments and run `./backup.sh`.
+1. Pause active assessments and take an online backup (Settings or
+   `POST /api/system/backup`).
 2. Preserve `.env` (especially `MENDICANT_SECRET_KEY`), Compose project name,
    and Docker volumes.
 3. Update the source tree to the new version and run:

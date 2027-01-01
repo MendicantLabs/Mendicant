@@ -142,8 +142,8 @@ than claiming isolation that `bridge_egress` does not provide:
   tracked upstream; Mendicant source never imports or calls `PIL.ImageMath`,
   and Pillow is reached only through PDF/image rendering dependencies.
 - `svglib` (`LGPL-3.0-or-later`, transitive via `xhtml2pdf`) is consumed as an
-  unmodified library with its license text preserved (see
-  `THIRD_PARTY_NOTICES.md`).
+  unmodified library with its license recorded in
+  `docs/mendicant/known-limitations.md`.
 - Verify sandbox network and proxy containment on your own Docker host before
   relying on it for an engagement (`docker compose` deployment is the
   supported production mode).

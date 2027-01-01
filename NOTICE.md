@@ -23,8 +23,8 @@ credits recorded in `mendicant/pets/catalog.py` and ship inside the wheel.
 
 Mendicant's Python dependencies are listed in `pyproject.toml`; their license
 terms ship in each installed distribution's metadata. Dependency license review
-for the beta is recorded in `docs/mendicant/supply-chain.md` and
-`docs/mendicant/supply-chain-allowlist.json`.
+for the beta is maintained in the upstream contributor repository (not part of
+this operator package).
 
 ## Frontend third-party components (`web/`)
 
@@ -44,5 +44,6 @@ and are not vendored into this repository's git tree):
   Mendicant, not copied from external reference projects.
 
 Python runtime and development dependencies are declared in `pyproject.toml`
-and hash-pinned in `requirements.lock` and `requirements-dev.lock`. Their
-license review is recorded in `docs/mendicant/supply-chain.md`.
+and hash-pinned in `requirements.lock` and `requirements-dev.lock`. License-
+relevant notes are recorded in `docs/mendicant/known-limitations.md`,
+including `svglib` (LGPL-3.0-or-later, consumed unmodified via `xhtml2pdf`).

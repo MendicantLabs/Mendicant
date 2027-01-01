@@ -15,7 +15,8 @@ authorized to assess. Read `docs/SECURITY.md` for containment limits first.
 - [ ] Confirm data handling rules with the client: what findings evidence may
       be stored, screenshot/secret handling, and retention/deletion date.
 - [ ] Back up existing Mendicant data before starting a new engagement wave:
-      Settings -> Backup/Restore or `POST /api/system/backup`, or `./backup.sh`.
+      Settings -> Backup/Restore or `POST /api/system/backup`, or a stdlib-only
+      `scripts/offline_backup_restore.py backup` snapshot.
 
 ## 2. Configure model profiles (Settings -> LLM)
 
@@ -194,7 +195,7 @@ authorized to assess. Read `docs/SECURITY.md` for containment limits first.
       tasks remain `running` (check `GET /api/tasks`).
 - [ ] Export final verified report (redacted as agreed with client) and archive
       unredacted master only if RoE/data-handling permits.
-- [ ] Create a final online backup (or `./backup.sh`) after reports are stored.
+- [ ] Create a final online backup after reports are stored.
 - [ ] Perform a restore drill of that backup zip using
       `scripts/offline_backup_restore.py restore` into a scratch directory (see
       `docs/OPERATIONS.md` section 4) and confirm `integrity_check` is `ok`.

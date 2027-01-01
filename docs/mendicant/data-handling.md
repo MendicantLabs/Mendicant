@@ -14,7 +14,7 @@ Mendicant stores authoritative application state in one **SQLite** database usin
 
 - API keys can come from environment variables or encrypted profile records. They must never be pasted into scope notes, participant prompts, or documents.
 - Redaction is applied to logs, diagnostic exports, activity summaries, and execution previews. Redaction cannot recognize every bespoke secret format, so review exported artifacts before sharing them.
-- Backups are SQLite online snapshots plus their associated evidence and manifests. A backup contains operational data and must be protected like the live database. Use `./backup.sh`, `POST /api/system/backup`, or the offline backup tooling described in [backup.md](backup.md) rather than copying only the live `.db` file while WAL writes are active.
+- Backups are SQLite online snapshots plus their associated evidence and manifests. A backup contains operational data and must be protected like the live database. Use the online backup API (`POST /api/system/backup`), the Settings console, or the offline backup tooling described in [backup.md](backup.md) rather than copying only the live `.db` file while WAL writes are active.
 
 ## Retention and deletion
 

@@ -31,12 +31,11 @@ certificate into tools that pinned the old one.
 - **HTTP API:** `POST /api/system/backup` (authenticated admin, CSRF header) writes
   into `<data_dir>/backups/`. List with `GET /api/backups`, download with
   `GET /api/backups/{filename}/download`.
-- **Host wrapper (Compose):**
-  `./backup.sh` runs the online snapshot helper inside the `app` container via
-  `docker compose exec` (no root on host needed), copies the zip to `./backups/`
-  (override with `--out-dir DIR`), and verifies the copied archive's SHA-256
-  against the digest computed inside the container.
-- **Local plain SQLite file:** `./backup.sh --local --db /path/to/mendicant.db --out-dir ./backups`.
+- **Host-side snapshot (Compose or bare file):**
+  `scripts/offline_backup_restore.py backup --db /path/to/mendicant.db
+  --out-dir ./backups` snapshots the SQLite file directly (no root on host
+  needed); for Compose, point `--db` at the data volume's DB path and
+  `--artifacts-dir` at the artifacts volume path.
 
 ## Verified restore
 
@@ -65,24 +64,27 @@ of the current database and artifacts into `<data_dir>/backups/`.
 - `confirm: true` is mandatory (else 400 `restore_confirmation_required`).
 - Refuses with **409 `active_tasks_running`** while any task is `running`,
   `starting`, or `pausing`. Stop tasks first.
-- Archive must reside in `<data_dir>/backups/` (download/upload via `backup.sh`
-  or place it in the named volume).
+- Archive must reside in `<data_dir>/backups/` (download via
+  `GET /api/backups/{filename}/download`, or place it in the named volume).
 
-### Offline `restore.sh` (Compose)
+### Offline restore (Compose or bare file)
 
-`./restore.sh --archive ./backups/mendicant-backup-....zip --yes`
+`scripts/offline_backup_restore.py restore --db PATH --archive FILE.zip`
+(stdlib-only; the server must be stopped):
 
-1. Refuses without `--yes`.
-2. Runs `docker compose stop app` to release the SQLite `flock`.
-3. Runs a one-shot `app` container (`docker compose run --rm`) on the
-   `mendicant-data` volume executing `scripts/offline_backup_restore.py restore`.
-   That stdlib-only script also takes a `flock` on `<db_dir>/.mendicant.lock`
-   (non-blocking) and **refuses if a live server holds the lock**.
-4. Restores the verified DB and artifact blobs and writes its own pre-restore backup.
-5. Runs `docker compose up -d app`. `mendicant serve` runs Alembic `upgrade_database`
-   to head **before binding the port**, then `/api/ready` health gate runs.
-
-Local host-only file restore: `./restore.sh --local --db PATH --archive FILE.zip --yes`.
+1. Takes a non-blocking `flock` on `<db_dir>/.mendicant.lock` and **refuses if
+   a live server holds the lock** — for Compose, `docker compose stop app`
+   first to release it.
+2. Verifies the archive (member safety, `manifest.json` + `SHA256SUMS` digests,
+   `PRAGMA integrity_check`, foreign-key check) before swapping anything.
+3. Restores the verified DB and artifact blobs and writes its own pre-restore
+   backup (`--backups-dir` to relocate it).
+4. For Compose, copy the archive into the `mendicant-data` volume and run the
+   script in a one-shot container (`docker compose run --rm app python
+   scripts/offline_backup_restore.py restore --db <db-path> --archive
+   <archive-path>`), then `docker compose up -d app`. `mendicant serve` runs
+   Alembic `upgrade_database` to head **before binding the port**, then
+   `/api/ready` health gate runs.
 
 ## Automatic pre-migration snapshots
 

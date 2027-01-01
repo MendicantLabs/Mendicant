@@ -104,7 +104,7 @@ export function SystemSettingsPage() {
               })}
             </ul>
             <Button size="sm" variant="outline" onClick={() => setRestoreOpen(true)}>Restore backup (maintenance restart)</Button>
-            <p className="text-muted-foreground">CLI fallback: <code className="font-mono">./backup.sh</code> and <code className="font-mono">./restore.sh &lt;file&gt;</code></p>
+            <p className="text-muted-foreground">Offline fallback: <code className="font-mono">scripts/offline_backup_restore.py</code> (stdlib-only, server stopped)</p>
           </CardContent>
         </Card>
 
@@ -131,7 +131,7 @@ export function SystemSettingsPage() {
           <Field label="Confirmation text" htmlFor="restore-confirm"><Input id="restore-confirm" value={restoreText} onChange={(e) => setRestoreText(e.target.value)} /></Field>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setRestoreOpen(false)}>Cancel</Button>
-            <Button variant="destructive" disabled={restoreText !== 'RESTORE'} onClick={() => pushToast({ title: 'Use host ./restore.sh for safe verified restore', description: 'Server-side restore requires an uploaded archive file; use the CLI fallback or API restore endpoint with a backup filename.', tone: 'info' })}>Proceed</Button>
+            <Button variant="destructive" disabled={restoreText !== 'RESTORE'} onClick={() => pushToast({ title: 'Run an offline verified restore', description: 'The restore endpoint needs the archive already present in the server backups directory; for an archive elsewhere, run scripts/offline_backup_restore.py restore with the server stopped.', tone: 'info' })}>Proceed</Button>
           </div>
         </div>
       </Modal>

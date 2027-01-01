@@ -159,13 +159,15 @@ Common environment variables and Compose variables are documented in
 
 ## Backup, upgrade, and rollback
 
-- Backup: `./backup.sh` (calls `scripts/offline_backup_restore.py`) or online
-  backup in Settings. Verified restore: `./restore.sh --archive FILE.zip --yes`.
+- Backup: online backup in Settings (`POST /api/system/backup`) or a stdlib-only
+  snapshot via `scripts/offline_backup_restore.py backup`. Verified restore:
+  `POST /api/system/restore` or `scripts/offline_backup_restore.py restore`.
 - Startup runs Alembic migrations to head (`0010_execution_readiness`) after
   taking an online SQLite backup of an existing database. Never run multiple
   backend processes against the same SQLite file.
-- Upgrade Compose: pause assessments, run `./backup.sh`, preserve `.env`
-  (especially `MENDICANT_SECRET_KEY`) and Docker volumes, update source, then:
+- Upgrade Compose: pause assessments, take an online backup (Settings or
+  `POST /api/system/backup`), preserve `.env` (especially `MENDICANT_SECRET_KEY`)
+  and Docker volumes, update source, then:
 
   ```bash
   docker compose up -d --build app
@@ -226,6 +228,5 @@ SQL engagements automatically.
 ## Credits and license
 
 Licensed under `AGPL-3.0-only` with upstream MIT portions by ARCANGEL0 and
-contributors. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), and
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Companion artwork credits
-are listed in `mendicant/pets/catalog.py`.
+contributors. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Companion
+artwork credits are listed in `mendicant/pets/catalog.py`.

@@ -103,8 +103,7 @@ establish production readiness or universal security.
   platforms or Python versions, cross-platform wheels may differ. Docker
   builds use the pinned Linux base images and lockfile directly.
 - **svglib (LGPL-3.0-or-later)** ships transitively via `xhtml2pdf` as an
-  unmodified library with its license text included (see
-  `THIRD_PARTY_NOTICES.md`).
+  unmodified library (license recorded in `NOTICE.md`).
 
 ## Operational
 
@@ -122,5 +121,5 @@ establish production readiness or universal security.
 This source tree ships runtime code, installers, and operator documentation,
 not the development test suites. Automated tests and CI checks run upstream
 in the full contributor repository. Operators can verify a deployment
-locally via `GET /api/ready`, `mendicant admin status --json`, and
-`./backup.sh`.
+locally via `GET /api/ready`, `mendicant admin status --json`, and an
+offline snapshot with `scripts/offline_backup_restore.py backup`.
