@@ -37,7 +37,7 @@ export function AgentRoster({ agents, selectedKey, drawerId, onOpen, onInspectAc
       <div className="border-b border-border p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">Participants</p>
+            <p className="eyebrow text-primary">Participants</p>
             <h3 className="mt-1 text-sm font-semibold">Conversations</h3>
           </div>
           <Badge variant="outline" className="font-mono text-[10px] uppercase">{agents.length}</Badge>
@@ -84,7 +84,7 @@ export function AgentRoster({ agents, selectedKey, drawerId, onOpen, onInspectAc
               aria-label={`${agent.display_name}, ${roleLabel(agent.role)}`}
               className={cn(
                 'border-l-2 bg-card motion-safe:transition-colors motion-safe:duration-150',
-                selected ? 'border-l-cyan-500 bg-cyan-50/60 dark:bg-cyan-950/20' : 'border-l-transparent',
+                selected ? 'border-l-primary bg-primary/10' : 'border-l-transparent',
               )}
             >
               <button
@@ -99,7 +99,7 @@ export function AgentRoster({ agents, selectedKey, drawerId, onOpen, onInspectAc
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5">
                     <strong className="break-words text-xs">{agent.display_name}</strong>
-                    <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150', selected && 'translate-x-0.5 text-cyan-600')} aria-hidden="true" />
+                    <ChevronRight className={cn('h-3.5 w-3.5 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150', selected && 'translate-x-0.5 text-primary')} aria-hidden="true" />
                   </span>
                   <span className="mt-1 block text-[10px] text-muted-foreground">{roleLabel(agent.role)} · {agent.runtime_state}</span>
                   <span className="mt-1 block break-all font-mono text-[9px] text-muted-foreground">{agent.subject_id}</span>
@@ -112,7 +112,7 @@ export function AgentRoster({ agents, selectedKey, drawerId, onOpen, onInspectAc
                 <p className="mt-1">
                   {agent.heartbeat_at ? (
                     <time dateTime={agent.heartbeat_at} title={displayTimestamp(agent.heartbeat_at)}>
-                      <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-cyan-500" aria-hidden="true" />
+                      <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
                       Heartbeat {relativeTimestamp(agent.heartbeat_at)}
                     </time>
                   ) : agent.runtime?.source === 'configuration' ? 'Configured · not started' : 'No heartbeat recorded'}
@@ -120,11 +120,11 @@ export function AgentRoster({ agents, selectedKey, drawerId, onOpen, onInspectAc
                 {latest ? (
                   <button
                     type="button"
-                    className="mt-2 flex min-h-11 w-full cursor-pointer items-start gap-1.5 border-t border-border/70 pt-2 text-left hover:text-cyan-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-cyan-200"
+                    className="mt-2 flex min-h-11 w-full cursor-pointer items-start gap-1.5 border-t border-border/70 pt-2 text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => onInspectActivity(agent, latest)}
                     aria-label={`Inspect latest activity for ${agent.display_name}`}
                   >
-                    <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-300" aria-hidden="true" />
+                    <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                     <span className="min-w-0">
                       <span className="block break-words leading-relaxed">{latest.summary}</span>
                       <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-wider">{latest.kind}</span>

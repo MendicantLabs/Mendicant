@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, FlaskConical, Link2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, FileText, FlaskConical, Link2, Search, X } from 'lucide-react'
 import { apiGet, apiSend, triggerDownload, type Page } from '@/api/client'
 import type { AssetItem, FindingDetail, FindingItem, RetestItem, TaskItem } from '@/api/types'
 import { fmtTime } from '@/lib/format'
-import { assessmentChatPath } from '@/lib/utils'
+import { assessmentChatPath, cn } from '@/lib/utils'
 import { useToast } from '@/components/Toaster'
 import { ReportBuilder } from '@/components/ReportBuilder'
 import { useAssessment } from '@/components/AssessmentContext'
@@ -20,6 +20,15 @@ import { Modal } from '@/components/ui/modal'
 interface FindingListResponse extends Page<FindingItem> {
   summary?: { total: number; by_status: Record<string, number>; by_severity: Record<string, number> }
   groups?: { key: string; label: string; count: number; items: FindingItem[] }[]
+}
+
+const markerStyles: Record<string, string> = {
+  total: 'bg-primary',
+  pending: 'bg-muted-foreground',
+  critical: 'bg-critical',
+  high: 'bg-high',
+  medium: 'bg-medium',
+  low: 'bg-low',
 }
 
 function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName?: string }) {
@@ -45,7 +54,7 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
   const evidenceIds = (d.evidence || []).map((e) => e.id)
 
   return (
-    <div className="space-y-4 rounded-md bg-muted/30 p-4" data-testid={`finding-detail-${findingId}`}>
+    <div className="space-y-5 border-y bg-muted/30 p-4 text-sm [overflow-wrap:anywhere] sm:p-6" data-testid={`finding-detail-${findingId}`}>
       <div className="flex flex-wrap gap-2">
         <StatusPill status={d.status} />
         <RetestBadge status={d.retest_status} />
@@ -54,20 +63,20 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
       </div>
 
       <div>
-        <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Description</h3>
+        <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground">Description</h3>
         <SafeMarkdown text={d.description || 'No description recorded.'} />
       </div>
       <div>
-        <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Reproduction steps</h3>
+        <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground">Reproduction steps</h3>
         <SafeMarkdown text={d.reproduction_steps || 'No reproduction steps recorded.'} />
       </div>
       <div>
-        <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Remediation</h3>
+        <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground">Remediation</h3>
         <SafeMarkdown text={d.remediation || 'No remediation recorded.'} />
       </div>
 
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Evidence ({(d.evidence || []).length})</h3>
+        <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground">Evidence ({(d.evidence || []).length})</h3>
         {(d.evidence || []).length === 0 ? <p className="text-xs text-muted-foreground">No evidence linked yet.</p> : (
           <ul className="space-y-2">
             {(d.evidence || []).map((ev) => (
@@ -84,7 +93,7 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
           </ul>
         )}
         <form
-          className="mt-2 flex flex-wrap items-end gap-2"
+          className="mt-3 flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             apiSend('POST', `/api/findings/${encodeURIComponent(findingId)}/evidence-links`, { evidence_ids: linkEv.split(/[\s,]+/).filter(Boolean) })
@@ -93,14 +102,14 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
           }}
         >
           <label htmlFor={`link-ev-${findingId}`} className="text-xs font-medium">Link evidence IDs</label>
-          <Input id={`link-ev-${findingId}`} className="h-8 w-56 text-xs" value={linkEv} onChange={(e) => setLinkEv(e.target.value)} placeholder="evidence UUID(s)" />
+          <Input id={`link-ev-${findingId}`} className="h-9 w-full text-xs sm:w-56" value={linkEv} onChange={(e) => setLinkEv(e.target.value)} placeholder="evidence UUID(s)" />
           <Button size="sm" variant="outline" type="submit" disabled={!linkEv.trim()}><Link2 className="mr-1 h-3 w-3" aria-hidden="true" />Link evidence</Button>
         </form>
       </div>
 
       {(d.traffic || []).length > 0 ? (
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Linked HTTP traffic</h3>
+          <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground">Linked HTTP traffic</h3>
           <ul className="space-y-1 text-xs font-mono">
             {(d.traffic || []).map((t) => <li key={t.id}><Link className="underline" to={`/traffic?interaction=${t.id}`}>{t.method} {t.host}{t.path} -&gt; {t.status_code}</Link></li>)}
           </ul>
@@ -109,7 +118,7 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
 
       {(d.verification_records || []).length > 0 ? (
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">Verification history</h3>
+          <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground">Verification history</h3>
           <ul className="space-y-1 text-xs">
             {(d.verification_records || []).map((v) => <li key={v.id}>{v.method} by {v.reviewer || 'operator'} at {fmtTime(v.created_at)}</li>)}
           </ul>
@@ -117,7 +126,7 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
       ) : null}
 
       <div>
-        <h3 className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Retest timeline ({(d.retests || []).length})</h3>
+        <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground">Retest timeline ({(d.retests || []).length})</h3>
         {(d.retests || []).length === 0 ? <p className="text-xs text-muted-foreground">No retests run yet.</p> : (
           <ol className="space-y-2 border-l-2 border-border pl-3" data-testid={`retest-timeline-${findingId}`}>
             {(d.retests || []).map((r) => (
@@ -138,9 +147,9 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
       </div>
 
       <div className="flex flex-wrap items-end gap-2 border-t border-border pt-3">
-        <div className="space-y-1">
+        <div className="w-full space-y-1 sm:w-64">
           <label htmlFor={`manual-note-${findingId}`} className="text-xs font-medium">Manual disposition note (audit)</label>
-          <Input id={`manual-note-${findingId}`} className="h-8 w-64 text-xs" value={manualFixedNote} onChange={(e) => setManualFixedNote(e.target.value)} placeholder="Reason for manual override" />
+          <Input id={`manual-note-${findingId}`} className="h-9 text-xs" value={manualFixedNote} onChange={(e) => setManualFixedNote(e.target.value)} placeholder="Reason for manual override" />
         </div>
         <Button
           size="sm"
@@ -154,7 +163,7 @@ function FindingExpandRow({ findingId, taskName }: { findingId: string; taskName
               .finally(() => setStatusBusy(false))
           }}
         >
-          Set status Fixed
+          Mark as fixed
         </Button>
       </div>
     </div>
@@ -167,7 +176,7 @@ export function FindingsPanel({ fixedTaskId }: { fixedTaskId?: string }) {
   const qc = useQueryClient()
   const initialGroup = fixedTaskId ? 'none' : (searchParams.get('group') || 'none')
   const [groupBy, setGroupBy] = useState(initialGroup)
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') === 'candidate,pending' ? 'candidate,pending' : '')
   const [severityFilter, setSeverityFilter] = useState<string[]>([])
   const [taskFilter, setTaskFilter] = useState(fixedTaskId || searchParams.get('task_id') || '')
   const [vulnFilter, setVulnFilter] = useState('')
@@ -237,40 +246,55 @@ export function FindingsPanel({ fixedTaskId }: { fixedTaskId?: string }) {
     const isExpanded = expanded === f.id
     const vals = (f.asset_ids || []).map((id) => assetValueMap[id]).filter(Boolean)
     return (
-      <tbody key={f.id} className="divide-y divide-border">
-        <tr className="hover:bg-accent/30" data-testid={`finding-row-${f.id}`}>
-          <td className="px-2 py-2">
+      <tbody key={f.id} className="block border-t xl:table-row-group">
+        <tr
+          className={cn(
+            'grid grid-cols-[auto_1fr_auto] items-center gap-3 p-4 transition-colors hover:bg-accent/30 xl:table-row xl:[&>td]:px-2 xl:[&>td]:py-4',
+            (isExpanded || selectedIds.includes(f.id)) && 'bg-primary/5',
+          )}
+          data-testid={`finding-row-${f.id}`}
+        >
+          <td className="xl:w-12 xl:!pl-5">
             <input
               type="checkbox"
               aria-label={`Select finding ${f.title}`}
               checked={selectedIds.includes(f.id)}
               onChange={(e) => setSelectedIds(e.target.checked ? [...selectedIds, f.id] : selectedIds.filter((x) => x !== f.id))}
-              className="h-4 w-4"
+              className="block h-4 w-4"
             />
           </td>
-          <td className="px-1 py-2">
-            <Button size="sm" variant="ghost" aria-label={isExpanded ? `Collapse ${f.title}` : `Expand ${f.title}`} aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? null : f.id)}>
+          <td className="xl:w-24"><SeverityBadge severity={f.severity} /></td>
+          <td className="xl:w-10">
+            <Button size="icon" className="h-8 w-8 text-muted-foreground" variant="ghost" aria-label={isExpanded ? `Collapse ${f.title}` : `Expand ${f.title}`} aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? null : f.id)}>
               {isExpanded ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
             </Button>
           </td>
-          <td className="px-2 py-2"><SeverityBadge severity={f.severity} /></td>
-          <td className="max-w-md px-2 py-2">
-            <button type="button" className="text-left font-medium hover:underline" onClick={() => setExpanded(isExpanded ? null : f.id)}>
+          <td className="col-span-full min-w-0 space-y-1 [overflow-wrap:anywhere] xl:max-w-md">
+            <button type="button" className="block text-left font-semibold hover:underline" aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? null : f.id)}>
               <span className={f.status === 'retracted' ? 'line-through text-muted-foreground' : ''}>{f.title}</span>
             </button>
             {f.description ? <p className="line-clamp-1 text-xs text-muted-foreground">{f.description}</p> : null}
-          </td>
-          <td className="px-2 py-2">
-            <div className="flex max-w-52 flex-wrap gap-1">
-              {vals.slice(0, 3).map((v) => <span key={v} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{v}</span>)}
-              {vals.length === 0 ? <span className="text-xs text-muted-foreground">-</span> : null}
+            <div className="text-xs text-muted-foreground">
+              {f.engagement_id ? <Link to={`/tasks/${f.engagement_id}`} className="underline decoration-muted-foreground/40 underline-offset-2 hover:text-foreground">{taskNameMap[f.engagement_id] || 'Assessment'}</Link> : 'Standalone'}
             </div>
           </td>
-          <td className="px-2 py-2">
+          <td className="col-span-full min-w-0 xl:w-48">
+            <div className="flex flex-wrap gap-1">
+              {vals.slice(0, 3).map((v) => <span key={v} title={v} className="max-w-[180px] truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{v}</span>)}
+              {vals.length === 0 ? <span className="text-xs text-muted-foreground">No assets</span> : null}
+            </div>
+          </td>
+          <td className="col-span-full text-xs text-muted-foreground xl:w-28">
+            <span className="xl:hidden">Created </span>
+            <time title={fmtTime(f.created_at)} dateTime={f.created_at || undefined}>
+              {f.created_at ? new Date(f.created_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : '—'}
+            </time>
+          </td>
+          <td className="col-span-2 min-w-0 space-y-1.5 xl:w-36">
             <label htmlFor={`fstatus-${f.id}`} className="sr-only">Status for {f.title}</label>
             <Select
               id={`fstatus-${f.id}`}
-              className="h-8 w-auto text-xs"
+              className="h-9 w-full max-w-36 bg-card text-xs capitalize"
               value={f.status}
               onChange={(e) => {
                 const v = e.target.value
@@ -283,38 +307,41 @@ export function FindingsPanel({ fixedTaskId }: { fixedTaskId?: string }) {
               {f.status !== 'verified' ? <option value="__verify">Verify...</option> : null}
               {f.status !== 'retracted' ? <option value="__retract">Retract...</option> : null}
             </Select>
+            {f.retest_status ? <div><span className="sr-only">Last retest </span><RetestBadge status={f.retest_status} /></div> : null}
           </td>
-          <td className="px-2 py-2 text-xs">
-            {f.engagement_id ? <Link to={`/tasks/${f.engagement_id}`} className="underline">{taskNameMap[f.engagement_id] || 'Task'}</Link> : <span>Standalone</span>}
-          </td>
-          <td className="px-2 py-2"><RetestBadge status={f.retest_status} /></td>
-          <td className="px-2 py-2 text-xs text-muted-foreground">{fmtTime(f.created_at)}</td>
-          <td className="px-2 py-2">
+          <td className="text-right xl:w-28 xl:!pr-5">
             <Button size="sm" variant="outline" onClick={() => setRetestFinding(f)} aria-label={`Retest ${f.title}`} data-testid={`retest-button-${f.id}`}>
-              <FlaskConical className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Retest
+              <FlaskConical className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />Retest
             </Button>
           </td>
         </tr>
         {isExpanded ? (
-          <tr><td colSpan={10} className="px-2 pb-3"><FindingExpandRow findingId={f.id} taskName={f.engagement_id ? taskNameMap[f.engagement_id] : undefined} /></td></tr>
+          <tr className="block xl:table-row">
+            <td colSpan={8} className="block xl:table-cell">
+              <FindingExpandRow findingId={f.id} taskName={f.engagement_id ? taskNameMap[f.engagement_id] : undefined} />
+            </td>
+          </tr>
         ) : null}
       </tbody>
     )
   }
 
   const tableHead = (
-    <thead className="border-b border-border bg-muted/50 text-xs text-muted-foreground">
-      <tr>
-        <th className="px-2 py-2"><input type="checkbox" aria-label="Select all findings on page" checked={rows.length > 0 && selectedIds.length === rows.length} onChange={(e) => setSelectedIds(e.target.checked ? rows.map((r) => r.id) : [])} className="h-4 w-4" /></th>
-        <th className="px-1 py-2"><span className="sr-only">Expand</span></th>
-        <th className="px-2 py-2 font-medium">Severity</th>
-        <th className="px-2 py-2 font-medium">Vulnerability name</th>
-        <th className="px-2 py-2 font-medium">Assets</th>
-        <th className="px-2 py-2 font-medium">Status</th>
-        <th className="px-2 py-2 font-medium">Task</th>
-        <th className="px-2 py-2 font-medium">Last retest</th>
-        <th className="px-2 py-2 font-medium">Time</th>
-        <th className="px-2 py-2 font-medium">Actions</th>
+    <thead className="block bg-muted/50 text-xs text-muted-foreground xl:table-header-group">
+      <tr className="block py-3 pl-4 xl:table-row xl:[&>th]:px-2 xl:[&>th]:py-3 xl:[&>th]:font-medium">
+        <th className="block xl:table-cell xl:!pl-5">
+          <label className="flex items-center gap-3 font-medium">
+            <input type="checkbox" aria-label="Select all findings on page" checked={rows.length > 0 && rows.every((r) => selectedIds.includes(r.id))} onChange={(e) => setSelectedIds(e.target.checked ? rows.map((r) => r.id) : [])} className="h-4 w-4" />
+            <span className="xl:hidden">Select all on page</span>
+          </label>
+        </th>
+        <th className="hidden xl:table-cell">Severity</th>
+        <th className="hidden xl:table-cell"><span className="sr-only">Expand</span></th>
+        <th className="hidden xl:table-cell">Finding</th>
+        <th className="hidden xl:table-cell">Assets</th>
+        <th className="hidden xl:table-cell">Created</th>
+        <th className="hidden xl:table-cell">Status</th>
+        <th className="hidden text-center xl:table-cell">Actions</th>
       </tr>
     </thead>
   )
@@ -328,6 +355,15 @@ export function FindingsPanel({ fixedTaskId }: { fixedTaskId?: string }) {
     { key: 'low', label: 'Low', value: bySev.low || 0, onClick: () => { setStatusFilter(''); setSeverityFilter(['low']) }, active: severityFilter.length === 1 && severityFilter[0] === 'low' },
   ]
 
+  const filtered = Boolean(q || statusFilter || severityFilter.length || vulnFilter || (!fixedTaskId && taskFilter))
+  const clearFilters = () => {
+    setQ('')
+    setStatusFilter('')
+    setSeverityFilter([])
+    setVulnFilter('')
+    setTaskFilter(fixedTaskId || '')
+  }
+
   const filterQuery = new URLSearchParams()
   if (statusFilter) filterQuery.set('status', statusFilter)
   if (severityFilter.length) filterQuery.set('severity', severityFilter.join(','))
@@ -335,85 +371,106 @@ export function FindingsPanel({ fixedTaskId }: { fixedTaskId?: string }) {
 
   return (
     <div className="space-y-4" data-testid="findings-panel">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {statCards.map((c) => (
-          <button key={c.key} type="button" onClick={c.onClick} aria-pressed={c.active} className={`rounded-lg border bg-card p-3 text-left shadow-sm ${c.active ? 'border-primary ring-2 ring-ring' : 'border-border'}`}>
-            <span className="block text-xs text-muted-foreground">{c.label}</span>
-            <span className="mt-1 block text-2xl font-bold">{c.value}</span>
-          </button>
-        ))}
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3 xl:grid-cols-6" role="group" aria-label="Finding counts and quick filters">
+          {statCards.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={c.onClick}
+              aria-pressed={c.active}
+              className={cn(
+                'relative bg-card px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:z-10 focus-visible:outline-offset-[-3px] sm:px-5 sm:py-4',
+                c.active && 'shadow-[inset_0_-2px_0_hsl(var(--primary))]',
+              )}
+            >
+              <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', markerStyles[c.key])} />{c.label}
+              </span>
+              <span className="mt-1.5 block text-2xl font-semibold tabular-nums tracking-tight">{findingsQ.data ? c.value : '—'}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground" role="status">
+          {summary ? <>{byStatus.verified || 0} verified · {byStatus.candidate || 0} candidate{byStatus.candidate !== 1 ? 's' : ''}</> : null}
+        </p>
       </div>
-      <p className="text-xs text-muted-foreground">Verified findings: {byStatus.verified || 0} · Candidate: {byStatus.candidate || 0}</p>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Findings grouping">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1 rounded-lg border bg-card p-1" role="group" aria-label="Findings grouping">
           {[
             { key: 'none', label: 'All findings' },
-            { key: 'task', label: 'Group by task' },
-            { key: 'asset', label: 'Group by asset' },
+            { key: 'task', label: 'By assessment' },
+            { key: 'asset', label: 'By asset' },
           ].map((g) => (
-            <Button key={g.key} size="sm" variant={groupBy === g.key ? 'default' : 'outline'} aria-pressed={groupBy === g.key} onClick={() => setGroup(g.key)}>
+            <Button key={g.key} size="sm" variant="ghost" className={cn('h-8 px-2 text-xs sm:px-3 sm:text-[13px]', groupBy === g.key ? 'bg-accent' : 'text-muted-foreground')} aria-pressed={groupBy === g.key} onClick={() => setGroup(g.key)}>
               {g.label}
             </Button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => triggerDownload(`/api/findings/export.csv?${filterQuery.toString()}`)}>Export CSV</Button>
-          <Button size="sm" variant="outline" onClick={() => triggerDownload(`/api/findings/export.json?${filterQuery.toString()}`)}>Export JSON</Button>
-          <Button size="sm" variant="outline" onClick={() => setExportModalOpen(true)}>Export full ZIP report</Button>
-          <Button size="sm" variant="secondary" onClick={() => setReportModalOpen(true)} data-testid="open-report-builder">Report builder</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Export findings" className="flex items-center divide-x rounded-md border bg-card">
+            <span className="hidden items-center gap-2 px-3 text-xs text-muted-foreground sm:flex"><Download className="h-3.5 w-3.5" aria-hidden="true" />Export</span>
+            <Button size="sm" className="rounded-none px-2.5 text-xs" variant="ghost" aria-label="Export CSV" onClick={() => triggerDownload(`/api/findings/export.csv?${filterQuery.toString()}`)}>CSV</Button>
+            <Button size="sm" className="rounded-none px-2.5 text-xs" variant="ghost" aria-label="Export JSON" onClick={() => triggerDownload(`/api/findings/export.json?${filterQuery.toString()}`)}>JSON</Button>
+            <Button size="sm" className="rounded-l-none px-2.5 text-xs" variant="ghost" aria-label="Export full ZIP report" onClick={() => setExportModalOpen(true)}>ZIP</Button>
+          </div>
+          <Button size="sm" className="gap-1.5 text-[13px]" onClick={() => setReportModalOpen(true)} data-testid="open-report-builder"><FileText className="h-4 w-4" aria-hidden="true" />Report builder</Button>
         </div>
       </div>
 
-      <div className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-7">
-        <div className="sm:col-span-2">
-          <label htmlFor="findings-q" className="sr-only">Search findings</label>
-          <Input id="findings-q" placeholder="Search title or description..." value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <div className="flex flex-wrap gap-1">
-          {['critical', 'high', 'medium', 'low'].map((s) => (
-            <button key={s} type="button" aria-pressed={severityFilter.includes(s)} onClick={() => setSeverityFilter(severityFilter.includes(s) ? severityFilter.filter((x) => x !== s) : [...severityFilter, s])} className={`rounded border px-2 py-1 text-xs capitalize ${severityFilter.includes(s) ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}>{s}</button>
-          ))}
-        </div>
-        <label className="flex items-center gap-1 text-xs">
-          <span>Status</span>
-          <Select aria-label="Findings status filter" className="h-9 text-xs" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All</option>
+      <div className="space-y-3 rounded-lg border bg-card p-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="relative col-span-2 lg:col-span-4 xl:col-span-2">
+            <label htmlFor="findings-q" className="sr-only">Search findings</label>
+            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <Input type="search" id="findings-q" className="pl-9 text-[13px]" placeholder="Search title or description…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <Select aria-label="Findings status filter" className="min-w-0 text-[13px]" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All statuses</option>
             <option value="verified">Verified</option>
             <option value="candidate">Candidate</option>
             <option value="pending">Pending</option>
             <option value="candidate,pending">Candidate + Pending</option>
             <option value="retracted">Retracted</option>
           </Select>
-        </label>
-        <label className="flex items-center gap-1 text-xs">
-          <span>Task</span>
-          <Select aria-label="Findings task filter" className="h-9 text-xs" value={taskFilter} onChange={(e) => setTaskFilter(e.target.value)} disabled={Boolean(fixedTaskId)}>
-            <option value="">All tasks</option>
-            <option value="standalone">Standalone / unassigned</option>
+          <Select aria-label="Findings task filter" className="min-w-0 text-[13px]" value={taskFilter} onChange={(e) => setTaskFilter(e.target.value)} disabled={Boolean(fixedTaskId)}>
+            <option value="">All assessments</option>
+            <option value="standalone">Standalone</option>
+            {taskFilter && taskFilter !== 'standalone' && !taskNameMap[taskFilter] ? <option value={taskFilter}>Selected assessment</option> : null}
             {(tasksQ.data?.items || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
-        </label>
-        <label className="flex items-center gap-1 text-xs">
-          <span>Type</span>
-          <Select aria-label="Vulnerability type filter" className="h-9 text-xs" value={vulnFilter} onChange={(e) => setVulnFilter(e.target.value)}>
+          <Select aria-label="Vulnerability type filter" className="min-w-0 text-[13px]" value={vulnFilter} onChange={(e) => setVulnFilter(e.target.value)}>
             <option value="">All types</option>
+            {vulnFilter && !vulnTypes.includes(vulnFilter) ? <option value={vulnFilter}>{vulnFilter}</option> : null}
             {vulnTypes.map((vt) => <option key={vt} value={vt}>{vt}</option>)}
           </Select>
-        </label>
-        <label className="flex items-center gap-1 text-xs">
-          <span>Sort</span>
-          <Select aria-label="Findings sort order" className="h-9 text-xs" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+          <Select aria-label="Findings sort order" className="min-w-0 text-[13px]" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
             <option value="severity">By severity</option>
             <option value="newest">Newest</option>
             <option value="oldest">Oldest</option>
             <option value="retested">Recently retested</option>
           </Select>
-        </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by severity">
+          <span className="mr-1 text-xs text-muted-foreground">Severity</span>
+          {['critical', 'high', 'medium', 'low'].map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={severityFilter.includes(s)}
+              onClick={() => setSeverityFilter(severityFilter.includes(s) ? severityFilter.filter((x) => x !== s) : [...severityFilter, s])}
+              className={cn('flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs capitalize transition-colors hover:bg-accent', severityFilter.includes(s) && 'border-primary/60 bg-primary/10')}
+            >
+              <span className={cn('h-1.5 w-1.5 rounded-full', markerStyles[s])} aria-hidden="true" />{s}
+            </button>
+          ))}
+          {filtered ? <Button size="sm" variant="ghost" className="ml-auto h-8 gap-1.5 text-xs" onClick={clearFilters}><X className="h-3.5 w-3.5" aria-hidden="true" />Clear filters</Button> : null}
+        </div>
       </div>
 
       {selectedIds.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-blue-600 bg-blue-50 p-3 text-sm dark:bg-blue-950" data-testid="bulk-actions-bar">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm" data-testid="bulk-actions-bar">
           <span>{selectedIds.length} selected</span>
           {!fixedTaskId ? (
             <>
@@ -460,21 +517,25 @@ export function FindingsPanel({ fixedTaskId }: { fixedTaskId?: string }) {
       {findingsQ.error ? <ErrorBanner error={findingsQ.error} onRetry={() => void findingsQ.refetch()} /> : null}
 
       {findingsQ.data && rows.length === 0 ? (
-        <EmptyState title="No findings match the current filters" description="Clear filters or run an assessment to discover vulnerabilities." />
+        filtered ? (
+          <EmptyState title="No matching findings" description="Try a broader search or clear the filters." actionLabel="Clear filters" onAction={clearFilters} />
+        ) : (
+          <EmptyState title="No findings yet" description="You’ll see findings here when evidence is ready to review." />
+        )
       ) : null}
 
       {rows.length > 0 && groupBy !== 'none' && findingsQ.data?.groups ? (
         <div className="space-y-4">
           {findingsQ.data.groups.map((g) => (
-            <details key={g.key} open className="rounded-lg border border-border bg-card">
+            <details key={g.key} open className="overflow-hidden rounded-lg border border-border bg-card">
               <summary className="cursor-pointer border-b border-border p-3 font-semibold">{g.label} <Badge variant="secondary">{g.count}</Badge></summary>
-              <div className="overflow-x-auto"><table className="w-full text-left text-sm">{tableHead}{g.items.map(renderRow)}</table></div>
+              <div className="overflow-x-auto"><table className="block w-full text-left text-sm xl:table">{tableHead}{g.items.map(renderRow)}</table></div>
             </details>
           ))}
         </div>
       ) : rows.length > 0 ? (
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full text-left text-sm">{tableHead}{rows.map(renderRow)}</table>
+          <table className="block w-full text-left text-sm xl:table">{tableHead}{rows.map(renderRow)}</table>
         </div>
       ) : null}
 
@@ -577,7 +638,7 @@ export function FindingsPage() {
     <div className="space-y-4" data-testid="findings-page">
       <PageHeader
         title="Findings"
-        subtitle={mode === 'all' ? 'Aggregate findings across all assessments and standalone' : mode === 'standalone' ? 'Standalone (unassigned) findings only' : 'Findings scoped to the selected assessment'}
+        subtitle={mode === 'all' ? 'Review assessment findings and standalone records.' : mode === 'standalone' ? 'Review findings without an assigned assessment.' : 'Review findings for the selected assessment.'}
       />
       <FindingsPanel key={contextKey} fixedTaskId={scopeId} />
     </div>

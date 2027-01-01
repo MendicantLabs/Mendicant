@@ -6,6 +6,8 @@ export default {
   theme: {
     extend: {
       colors: {
+        sidebar: 'hsl(var(--sidebar))',
+        violet: { DEFAULT: 'hsl(var(--violet))' },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
@@ -41,32 +43,33 @@ export default {
         },
         critical: {
           DEFAULT: 'hsl(var(--critical))',
-          foreground: 'hsl(var(--critical-foreground))',
+          foreground: 'hsl(var(--background))',
         },
         high: {
           DEFAULT: 'hsl(var(--high))',
-          foreground: 'hsl(var(--high-foreground))',
+          foreground: 'hsl(var(--background))',
         },
         medium: {
           DEFAULT: 'hsl(var(--medium))',
-          foreground: 'hsl(var(--medium-foreground))',
+          foreground: 'hsl(var(--background))',
         },
         low: {
           DEFAULT: 'hsl(var(--low))',
-          foreground: 'hsl(var(--low-foreground))',
+          foreground: 'hsl(var(--background))',
         },
         verified: {
           DEFAULT: 'hsl(var(--verified))',
-          foreground: 'hsl(var(--verified-foreground))',
+          foreground: 'hsl(var(--background))',
         },
       },
       borderRadius: {
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        md: 'calc(var(--radius) - 4px)',
+        sm: 'calc(var(--radius) - 6px)',
       },
       fontFamily: {
-        sans: ['ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        mono: ['"Geist Mono Variable"', 'ui-monospace', 'monospace'],
+        sans: ['"Geist Variable"', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
       },
     },
   },

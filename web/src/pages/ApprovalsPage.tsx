@@ -51,7 +51,7 @@ export function ApprovalsPage() {
     <div className="space-y-4" data-testid="approvals-page">
       <PageHeader
         title="Approval records"
-        subtitle="Human-in-the-loop tool approvals with argument integrity and scoped trust rules"
+        subtitle="Review requests, check arguments, and track your decisions."
         actions={
           <label className="flex items-center gap-2 text-xs">
             <span>Filter by task</span>
@@ -100,7 +100,7 @@ export function ApprovalsPage() {
           {pendingQ.isLoading ? <LoadingBlock /> : null}
           {pendingQ.error ? <ErrorBanner error={pendingQ.error} onRetry={() => void pendingQ.refetch()} /> : null}
           {pendingQ.data && pendingItems.length === 0 ? (
-            <EmptyState title="No pending approvals" description="Tool calls requiring human review will appear here immediately over SSE." />
+            <EmptyState title="No pending approvals" description="Requests appear here when an action needs your review." />
           ) : null}
           {pendingItems.map((a) => (
             <ApprovalCard
@@ -148,7 +148,7 @@ export function ApprovalsPage() {
 
       <section className="rounded-lg border border-border bg-card p-4" aria-labelledby="trusted-rules-heading">
         <h2 id="trusted-rules-heading" className="text-base font-semibold">Trusted rules (scoped per task)</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Created via ApprovalCard trust scope options. Scope hard checks still apply to trusted rules.</p>
+        <p className="mt-1 text-xs text-muted-foreground">The console checks scope even when a trusted rule matches.</p>
         <ul className="mt-3 space-y-1.5 text-xs">
           {(rulesQ.data?.items || []).map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 rounded border border-border p-2">

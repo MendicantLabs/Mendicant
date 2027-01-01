@@ -153,10 +153,10 @@ export function ActivityInspector({ taskId, item, agents, onClose, onOpenPartici
   const participant = agents.find((agent) => participantKey(agent) === `${item.agent_role || ''}:${item.agent_subject_id || ''}`)
 
   return (
-    <section aria-labelledby={headingId} className="h-full min-w-0 overflow-y-auto border-l-2 border-cyan-700/60 bg-card p-4 text-sm" data-testid="activity-inspector">
+    <section aria-labelledby={headingId} className="h-full min-w-0 overflow-y-auto border-l-2 border-primary/60 bg-card p-4 text-sm" data-testid="activity-inspector">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">Historical record</p>
+          <p className="eyebrow text-primary">Historical record</p>
           <h3 id={headingId} className="mt-1 text-base font-semibold">Activity inspector</h3>
         </div>
         <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-9" onClick={onClose}>Close inspector</Button>

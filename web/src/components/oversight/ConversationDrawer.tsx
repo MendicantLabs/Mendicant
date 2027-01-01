@@ -357,7 +357,7 @@ export function ConversationDrawer({ taskId, agent, drawerId, onClose, readOnly 
         <header className={central ? 'border-b border-border bg-card p-3' : 'border-b border-border p-4'}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{central ? 'Central conversation' : 'Oversight channel'}</p>
+              <p className="eyebrow text-primary">{central ? 'Central conversation' : 'Oversight channel'}</p>
               <h3 id={`${drawerId}-title`} className="mt-1 break-words text-base font-semibold">{conversation?.title || agent.display_name}</h3>
               <p className="mt-1 text-xs text-muted-foreground">{roleLabel(agent.role)} · {agent.subject_id}</p>
             </div>

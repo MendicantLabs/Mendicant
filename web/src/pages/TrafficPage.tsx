@@ -266,34 +266,34 @@ export function TrafficPanel({ fixedTaskId }: { fixedTaskId?: string }) {
 
       <div className="flex flex-wrap gap-2 rounded-lg border border-border bg-card p-3">
         <label htmlFor="traffic-host" className="sr-only">Filter by host</label>
-        <Input id="traffic-host" className="h-9 w-48" placeholder="Host filter" value={host} onChange={(e) => setHost(e.target.value)} />
+        <Input id="traffic-host" className="h-9 w-full sm:flex-1" placeholder="Host filter" value={host} onChange={(e) => setHost(e.target.value)} />
         <label htmlFor="traffic-method" className="sr-only">Filter by HTTP method</label>
-        <Select id="traffic-method" className="h-9 w-32" value={method} onChange={(e) => setMethod(e.target.value)}>
+        <Select id="traffic-method" className="h-9 flex-1 sm:max-w-40" value={method} onChange={(e) => setMethod(e.target.value)}>
           <option value="">All methods</option>
           {['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'].map((m) => <option key={m} value={m}>{m}</option>)}
         </Select>
         <label htmlFor="traffic-status" className="sr-only">Filter by status code</label>
-        <Input id="traffic-status" className="h-9 w-32" placeholder="Status e.g. 200" value={statusCode} onChange={(e) => setStatusCode(e.target.value)} />
+        <Input id="traffic-status" className="h-9 flex-1 sm:max-w-40" placeholder="Status e.g. 200" value={statusCode} onChange={(e) => setStatusCode(e.target.value)} />
       </div>
 
       {trafficQ.isLoading ? <LoadingBlock /> : null}
       {trafficQ.error ? <ErrorBanner error={trafficQ.error} onRetry={() => void trafficQ.refetch()} /> : null}
       {trafficQ.data && trafficQ.data.items.length === 0 ? <EmptyState title="No HTTP traffic recorded" description="Enable the recording proxy and run HTTP tools inside an authorized task." /> : null}
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      <div className="max-h-[65dvh] overflow-auto rounded-lg border bg-card">
         {(trafficQ.data?.items || []).length > 0 ? (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">Method</th><th className="px-3 py-2">Host / path</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Duration</th><th className="px-3 py-2">Time</th></tr>
+          <table className="record-table">
+            <thead>
+              <tr><th>Method</th><th>Host / path</th><th>Status</th><th>Duration</th><th>Time</th></tr>
             </thead>
             <tbody>
               {trafficQ.data!.items.map((t) => (
                 <tr key={t.id} onClick={() => openDetail(t.id)} className={`cursor-pointer border-b border-border last:border-0 hover:bg-accent/40 ${selectedId === t.id ? 'bg-accent' : ''}`} data-testid={`traffic-row-${t.id}`}>
-                  <td className="px-3 py-2 font-mono text-xs font-semibold">{t.method}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{t.host}:{t.port}{t.path}</td>
-                  <td className="px-3 py-2">{t.status_code}</td>
-                  <td className="px-3 py-2 text-xs">{t.duration_ms !== undefined && t.duration_ms !== null ? `${Math.round(t.duration_ms)} ms` : '-'}</td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{fmtTime(t.created_at)}</td>
+                  <td data-label="Method" className="font-mono text-xs font-semibold">{t.method}</td>
+                  <td data-label="Host / path" data-wide className="font-mono text-xs"><button type="button" onClick={(e) => { e.stopPropagation(); openDetail(t.id) }}>{t.host}:{t.port}{t.path}</button></td>
+                  <td data-label="Status">{t.status_code}</td>
+                  <td data-label="Duration" className="text-xs">{t.duration_ms !== undefined && t.duration_ms !== null ? `${Math.round(t.duration_ms)} ms` : '-'}</td>
+                  <td data-label="Time" data-wide className="text-xs text-muted-foreground">{fmtTime(t.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -313,7 +313,7 @@ export function TrafficPage() {
     <div className="space-y-4" data-testid="traffic-page">
       <PageHeader
         title="Traffic"
-        subtitle={mode === 'all' ? 'Recorded traffic across all assessments and standalone' : mode === 'standalone' ? 'Standalone (unassigned) recorded traffic only' : 'Recorded traffic scoped to the selected assessment'}
+        subtitle={mode === 'all' ? 'Review recorded requests and responses across all assessments and standalone traffic.' : mode === 'standalone' ? 'Standalone (unassigned) recorded traffic only' : 'Recorded traffic scoped to the selected assessment'}
       />
       <TrafficPanel key={contextKey} fixedTaskId={scopeId} />
     </div>

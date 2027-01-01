@@ -120,7 +120,7 @@ export function ApprovalCard({
         data-testid={`approval-card-${approval.id}`}
         data-risk={lowRisk ? 'low' : 'high'}
         onKeyDown={onKeyDown}
-        className="rounded-lg border-2 border-amber-500/80 bg-card p-4 text-card-foreground shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-lg border border-l-[3px] border-l-medium bg-card p-4 text-card-foreground sm:p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -137,7 +137,7 @@ export function ApprovalCard({
             ) : null}
           </div>
           <span className="text-xs text-muted-foreground" title={fmtTime(approval.created_at)}>
-            Waiting {fmtRelative(approval.created_at)}
+            Requested {fmtRelative(approval.created_at)}
           </span>
         </div>
 
@@ -145,10 +145,10 @@ export function ApprovalCard({
           {approval.summary_of_risk || `Runs ${approval.tool_name} with supplied arguments.`}
         </p>
 
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className="rounded border border-border px-1.5 py-0.5">Scope policy revision {approval.policy_revision ?? 1}</span>
-          <span className="rounded border border-border px-1.5 py-0.5">Shortcuts: A approve, M modify, R reject (not while typing)</span>
-          <span className="rounded border border-border px-1.5 py-0.5">{lowRisk ? 'Low-risk: A approves directly' : 'High-risk: A opens confirm dialog'}</span>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="rounded bg-muted px-2 py-1">Policy revision {approval.policy_revision ?? 1}</span>
+          <span className="rounded bg-muted px-2 py-1">Shortcuts: A approve, M modify, R reject (not while typing)</span>
+          <span className="rounded bg-muted px-2 py-1">{lowRisk ? 'Low-risk: A approves directly' : 'High-risk: A opens confirm dialog'}</span>
         </div>
 
         {approval.status === 'pending' && !decidedLocal ? (
@@ -292,7 +292,7 @@ export function ApprovalCard({
               <label htmlFor={`trust-${approval.id}`} className="sr-only">Approval trust scope</label>
               <Select
                 id={`trust-${approval.id}`}
-                className="h-9 w-auto text-xs"
+                className="h-9 w-auto max-w-full text-xs"
                 value={trustScope}
                 onChange={(e) => setTrustScope(e.target.value as typeof trustScope)}
               >

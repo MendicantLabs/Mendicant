@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
+import { ArrowRight, Check } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, apiSend, type Page } from '@/api/client'
@@ -209,13 +211,20 @@ export function TaskWizard({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="space-y-5" data-testid="task-wizard">
-      <ol className="grid grid-cols-4 gap-2" aria-label="Wizard steps">
+      <ol className="flex gap-1.5 border-b pb-5 sm:gap-3" aria-label="Wizard steps">
         {['Basics', 'Scope', 'Models & budgets', 'Autonomy & sandbox'].map((label, idx) => {
           const n = idx + 1
-          const active = step === n
           return (
-            <li key={label} aria-current={active ? 'step' : undefined} className={`rounded-md border px-2 py-2 text-center text-xs font-medium ${active ? 'border-primary bg-primary text-primary-foreground' : n < step ? 'border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-50' : 'border-border bg-card'}`}>
-              {n}. {label}
+            <li key={label} aria-current={step === n ? 'step' : undefined}
+              className={cn('flex min-w-0 flex-1 flex-col gap-2.5 font-medium text-muted-foreground', step === n && 'flex-[3] text-foreground sm:flex-1')}>
+              <span className={cn('h-1 rounded-full bg-border', n <= step && 'bg-primary')} />
+              <span className="flex items-center gap-1.5 text-xs">
+                <span className={cn('grid size-5 shrink-0 place-items-center rounded-full bg-muted font-mono text-[11px]',
+                  n === step && 'bg-primary text-primary-foreground', n < step && 'bg-primary/10 text-primary')}>
+                  {n < step ? <Check size={13} /> : n}
+                </span>
+                <span className={step === n ? '' : 'sr-only sm:not-sr-only'}>{label}</span>
+              </span>
             </li>
           )
         })}
@@ -223,18 +232,20 @@ export function TaskWizard({ onDone }: { onDone?: () => void }) {
 
       {step === 1 ? (
         <div className="space-y-4">
-          <Field label="Name" htmlFor="wiz-name" required>
-            <Input id="wiz-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="External perimeter assessment" />
-          </Field>
-          <Field label="Company / client" htmlFor="wiz-company">
-            <Input id="wiz-company" list="company-options" value={company} onChange={(e) => setCompany(e.target.value)} />
-            <datalist id="company-options">{companies.map((c) => <option key={c} value={c} />)}</datalist>
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Name" htmlFor="wiz-name" required>
+              <Input id="wiz-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Quarterly security review" />
+            </Field>
+            <Field label="Company / client" htmlFor="wiz-company">
+              <Input id="wiz-company" list="company-options" value={company} onChange={(e) => setCompany(e.target.value)} />
+              <datalist id="company-options">{companies.map((c) => <option key={c} value={c} />)}</datalist>
+            </Field>
+          </div>
           <Field label="Objective" htmlFor="wiz-objective" required>
-            <Textarea id="wiz-objective" value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Assess external perimeter of 10.10.10.0/24 for exploitable web services" />
+            <Textarea id="wiz-objective" rows={4} value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Describe the goals and expected outcomes for this assessment…" />
           </Field>
-          <Field label="Rules of engagement" htmlFor="wiz-roe" hint="Allowed hours, rate limits, forbidden techniques, lockout warnings.">
-            <Textarea id="wiz-roe" rows={3} value={roe} onChange={(e) => setRoe(e.target.value)} />
+          <Field label="Rules of engagement" htmlFor="wiz-roe" hint="Include permitted hours, rate limits, prohibited techniques, and lockout risks.">
+            <Textarea id="wiz-roe" placeholder="Document the agreed boundaries and restrictions…" rows={3} value={roe} onChange={(e) => setRoe(e.target.value)} />
           </Field>
         </div>
       ) : null}
@@ -373,10 +384,10 @@ export function TaskWizard({ onDone }: { onDone?: () => void }) {
           {step === 1 ? 'Cancel' : 'Back'}
         </Button>
         <div className="flex flex-wrap gap-2">
-          {step < 4 ? <Button onClick={next}>Next</Button> : null}
+          {step < 4 ? <Button onClick={next} className="gap-2">Next <ArrowRight size={15} /></Button> : null}
           {step === 4 ? (
             <Button onClick={() => void createTask()} disabled={busy}>
-              {busy ? 'Creating draft…' : 'Create task'}
+              {busy ? 'Saving draft…' : 'Save draft'}
             </Button>
           ) : null}
         </div>

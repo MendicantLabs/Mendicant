@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiSend, triggerDownload } from '@/api/client'
+import { useTheme, type Theme } from '@/components/Theme'
 import { useToast } from '@/components/Toaster'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,7 @@ interface BackupRow { filename?: string; name?: string; size_bytes?: number; siz
 
 export function SystemSettingsPage() {
   const qc = useQueryClient()
+  const { theme, setTheme } = useTheme()
   const { pushToast } = useToast()
   const [brand, setBrand] = useState('')
   const [restoreOpen, setRestoreOpen] = useState(false)
@@ -112,7 +114,11 @@ export function SystemSettingsPage() {
           <CardHeader><CardTitle>Appearance &amp; brand</CardTitle></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field label="Theme" htmlFor="sys-theme">
-              <Select id="sys-theme" value={sys?.theme || 'light'} onChange={(e) => { const v = e.target.value; put({ theme: v }, 'Theme'); document.documentElement.classList.toggle('dark', v === 'dark'); localStorage.setItem('mendicant_theme', v === 'dark' ? 'dark' : 'light') }}>
+              <Select id="sys-theme" value={theme} onChange={(e) => {
+                const value = e.target.value as Theme
+                setTheme(value)
+                put({ theme: value }, 'Theme')
+              }}>
                 <option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option>
               </Select>
             </Field>

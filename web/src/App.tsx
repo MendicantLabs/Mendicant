@@ -26,7 +26,7 @@ import { PageHeader } from '@/components/ui/common'
 function ReportsRoute() {
   return (
     <div className="space-y-4">
-      <PageHeader title="Reports" subtitle="Deterministic report builder with redaction and six export formats" />
+      <PageHeader title="Reports" subtitle="Choose which findings to include and how to export them." />
       <ReportBuilder />
     </div>
   )

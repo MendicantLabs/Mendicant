@@ -1,5 +1,5 @@
 /* global self, caches, URL, fetch */
-const STATIC_CACHE = 'mendicant-static-v1'
+const STATIC_CACHE = 'mendicant-static-v2'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -19,7 +19,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (request.mode === 'navigate' || url.pathname.startsWith('/api/')) return
-  const cacheable = url.pathname.startsWith('/assets/') || /^\/icon-(192|512)\.png$/.test(url.pathname) || url.pathname === '/manifest.webmanifest'
+  const cacheable = url.pathname.startsWith('/assets/') || /^\/icon-(192|512)\.png$/.test(url.pathname) || url.pathname === '/manifest.webmanifest' || url.pathname === '/mark.svg'
   if (!cacheable) return
 
   event.respondWith(

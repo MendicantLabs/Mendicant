@@ -55,8 +55,8 @@ export function ActivityTimeline({
       <div className="border-b border-border p-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">Assessment activity</p>
-            <h3 className="mt-1 text-sm font-semibold">Live inspection rail</h3>
+            <p className="eyebrow text-primary">Assessment activity</p>
+            <h3 className="mt-1 text-sm font-semibold">Activity timeline</h3>
           </div>
           <div className="flex items-center gap-1">
             <Button
@@ -151,7 +151,7 @@ export function ActivityTimeline({
                             <span data-testid="source-outcome-badge">Source <StatusPill status={item.details.source_exit_status} /></span>
                           ) : null}
                         </span>
-                        <span className="mt-1.5 block break-words text-xs font-medium leading-relaxed group-hover:text-cyan-800 dark:group-hover:text-cyan-200">{item.summary}</span>
+                        <span className="mt-1.5 block break-words text-xs font-medium leading-relaxed group-hover:text-primary">{item.summary}</span>
                         <span className="mt-1 block break-words text-[10px] text-muted-foreground">
                           {participant?.display_name || roleLabel(item.agent_role)}{item.agent_subject_id ? ` · ${item.agent_subject_id}` : ''}
                         </span>
