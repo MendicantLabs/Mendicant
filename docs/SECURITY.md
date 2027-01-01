@@ -57,6 +57,13 @@ Trust boundaries:
   and `X-API-Key` whenever scheme, host, or effective port changes, in both sandbox
   and explicitly enabled local/custom executor paths. Complete HTTP operations have
   overall deadlines so slow-drip responses cannot remain alive through repeated reads.
+- **Proxy upstream loopback rules:** Loopback upstream targets are denied by
+  default and permitted only when the literal loopback IP itself (not a DNS
+  name) is inside engagement scope, subject to `allowed_ports`,
+  `denied_targets`, reserved proxy control ports (8791, 8792), and any
+  operator-configured `MENDICANT_PROXY_EXTRA_LOOPBACK_DENY_PORTS`. Proxy
+  control/management subnets (`control_nets`, including the ingest subnet) and
+  cloud metadata/link-local addresses remain blocked on all ports.
 - **Policy gate matrix:** combines tool category, scope zone, autonomy mode
   (`guided` vs `auto` family), `auto_approve`, `always_ask_categories` (which
   override `auto_approve` unless covered by trusted rules), and trusted rules.
