@@ -759,6 +759,47 @@ def detect_ingest_ip(route_path: str = "/proc/net/route") -> str:
     raise ProxyServiceError(500, "ingest_ip_not_found", "Could not locate proxy IP on internal ingest-net interface")
 
 
+def _ingest_subnet_cidr(ingest_ip: str) -> str | None:
+    """Best-effort: the CIDR subnet of the interface holding ``ingest_ip``.
+
+    H-02: seeds ``control_nets`` with the proxy's own ingest/management subnet
+    so that network is never an upstream target, even when
+    ``MENDICANT_CONTROL_NET_CIDRS`` is unset. Returns ``None`` whenever the
+    subnet cannot be determined (no matching interface, missing sysfs, ioctl
+    failure, non-IPv4); callers must then fall back to explicit configuration.
+    Never raises.
+    """
+    import fcntl
+    import socket
+    import struct
+
+    try:
+        target = ipaddress.ip_address(ingest_ip)
+    except ValueError:
+        return None
+    if target.version != 4:
+        return None
+    net_dir = "/sys/class/net"
+    if not os.path.isdir(net_dir):
+        return None
+    for name in os.listdir(net_dir):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            packed = struct.pack("256s", name[:15].encode("utf-8"))
+            ip_res = fcntl.ioctl(s.fileno(), 0x8915, packed)  # SIOCGIFADDR
+            ip = socket.inet_ntoa(ip_res[20:24])
+            if ip != ingest_ip:
+                continue
+            mask_res = fcntl.ioctl(s.fileno(), 0x891B, packed)  # SIOCGIFNETMASK
+            mask = socket.inet_ntoa(mask_res[20:24])
+            return str(ipaddress.ip_network(f"{ip}/{mask}", strict=False))
+        except (OSError, ValueError):
+            continue
+        finally:
+            s.close()
+    return None
+
+
 async def main_async() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     token = os.environ.get("MENDICANT_INTERNAL_TOKEN") or ""
@@ -774,6 +815,14 @@ async def main_async() -> None:
     spool_max = int(os.environ.get("MENDICANT_PROXY_SPOOL_MAX_BYTES") or MAX_SPOOL_BYTES_DEFAULT)
 
     ingest_ip = detect_ingest_ip()
+    # H-02: seed control_nets with the proxy's own ingest subnet so the
+    # management network is never an upstream target, even when
+    # MENDICANT_CONTROL_NET_CIDRS is unset. Explicit CIDRs are preserved;
+    # the helper returns None (no-op) when the subnet cannot be determined.
+    ingest_subnet = _ingest_subnet_cidr(ingest_ip)
+    if ingest_subnet and ingest_subnet not in control_cidrs:
+        control_cidrs.append(ingest_subnet)
+        logger.info("proxy control_nets seeded with ingest subnet %s", ingest_subnet)
     control_port = int(os.environ.get("MENDICANT_PROXY_CONTROL_PORT") or DEFAULT_CONTROL_PORT)
     health_port = int(os.environ.get("MENDICANT_PROXY_HEALTH_PORT") or DEFAULT_HEALTH_PORT)
 

@@ -15,6 +15,7 @@ from typing import Any, Protocol
 from sqlalchemy.engine import make_url
 
 from mendicant.db.base import default_data_dir
+from mendicant.security.env import is_secret_env_key
 
 
 @dataclass
@@ -102,7 +103,9 @@ def _clean_local_env(workspace_root: Path, extra: dict | None) -> dict[str, str]
         k = str(key)
         if not k or "\0" in k or "=" in k:
             continue
-        if k.startswith("MENDICANT_") or k in ("LD_PRELOAD", "LD_LIBRARY_PATH"):
+        # H-05: shared secret/blocklist predicate (MENDICANT_*, LD_*,
+        # DATABASE_URL, *_TOKEN/_SECRET/_KEY/_PASSWORD/_PASS/_CREDENTIAL).
+        if is_secret_env_key(k):
             continue
         clean[k] = str(val)
     return clean

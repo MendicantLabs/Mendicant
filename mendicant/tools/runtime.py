@@ -971,7 +971,10 @@ class RealToolRuntime:
         final_body = b""
         final_res_truncated = False
 
-        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as client:
+        # H-01: trust_env=False so ambient HTTP_PROXY/ALL_PROXY (or a hostile
+        # SSL_CERT_FILE/REQUESTS_CA_BUNDLE) cannot redirect or intercept the
+        # assessment HTTP tool's outbound traffic.
+        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout, trust_env=False) as client:
             for hop in range(6):
                 try:
                     validate_outbound_url(current_url, allow_private=True, allow_loopback=True, resolve_dns=False)
