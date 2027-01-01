@@ -253,7 +253,7 @@ class EngagementScope:
         self._denied_nets = data["denied_nets"]
         self._denied_domains = data["denied_domains"]
 
-    def allows(self, target: str, port: int | None = None) -> bool:
+    def allows(self, target: str, port: int | None = None, require_allowed_port: bool = False) -> bool:
         with self._lock:
             if not isinstance(target, str) or not target.strip():
                 return False
@@ -269,8 +269,16 @@ class EngagementScope:
             if effective_port is None and scheme in ("http", "https") and "://" in target:
                 effective_port = 443 if scheme == "https" else 80
 
-            if self.allowed_ports and effective_port is not None and effective_port not in self.allowed_ports:
-                return False
+            # F-03: enforce allowed_ports. When a port restriction is configured and
+            # the effective port is unknown (bare host, no explicit port, no default
+            # scheme), fail closed only if the caller requires port enforcement;
+            # non-network callers (asset tagging, importer, graph, UI) keep pure
+            # host-membership behavior via the default.
+            if self.allowed_ports:
+                if effective_port is not None and effective_port not in self.allowed_ports:
+                    return False
+                if effective_port is None and require_allowed_port:
+                    return False
 
             # CIDR target handling (no URL).
             if "://" not in target and "/" in raw_host:

@@ -35,6 +35,12 @@ __all__ = [
 
 _SERVICE_REGISTRY: dict[tuple[int, float | None], tuple[Any, ApprovalService]] = {}
 
+# F-05: bounded TTL backstop for session-scoped trusted rules. A session rule
+# granted via trust_scope="session_*" is only valid for its chat session; this
+# caps how long a stale rule row can linger if the session never expires
+# cleanly. NULL expires_at (engagement-wide legacy rows) is uncapped.
+_SESSION_RULE_TTL = timedelta(hours=12)
+
 
 class AlreadyDecidedError(Exception):
     def __init__(self, current_status: str) -> None:
@@ -124,6 +130,7 @@ class ApprovalService:
         correlation_id: str | None = None,
         summary_of_risk: str | None = None,
         timeout_s: float | None = None,
+        session_id: str | None = None,
     ) -> ToolApproval:
         approval_id = str(uuid.uuid4())
         now = _utcnow()
@@ -131,6 +138,12 @@ class ApprovalService:
         expires_at = now + timedelta(seconds=ttl) if ttl is not None else None
         risk_summary = redact_text(summary_of_risk) if summary_of_risk else static_risk_summary(tool_name, args)
         snapshot = dict(args or {})
+        # F-05: persist the requesting chat session so approve() can scope
+        # session_* trusted rules to it (stored in metadata; the ToolApproval
+        # schema is unchanged to avoid API/OpenAPI drift).
+        metadata: dict[str, Any] = {"summary_of_risk": risk_summary}
+        if session_id:
+            metadata["session_id"] = str(session_id)[:36]
 
         async def _tx(session: AsyncSession) -> ToolApproval:
             rev = policy_revision
@@ -152,7 +165,7 @@ class ApprovalService:
                 policy_revision=rev,
                 correlation_id=correlation_id,
                 status="pending",
-                metadata_json={"summary_of_risk": risk_summary},
+                metadata_json=metadata,
                 safety_class=safety_class,
                 expires_at=expires_at,
             )
@@ -282,29 +295,36 @@ class ApprovalService:
             )
 
             if trust_scope in ("session_tool", "session_command_prefix") and engagement_id:
+                # F-05: scope session rules to the requesting chat session
+                # ("" = engagement-wide legacy behaviour when no session
+                # context exists) and give them a bounded TTL backstop.
+                sid = str(meta.get("session_id") or "").strip()[:36]
+                rule_expires = now + _SESSION_RULE_TTL if sid else None
                 if trust_scope == "session_tool":
                     rtype, rvalue, rtool = "tool", tool_name, tool_name
                 else:
                     cmd = str(final_args.get("command") or final_args.get("cmd") or "").strip()
-                    parts = cmd.split()
-                    if not parts:
-                        rvalue = ""
-                    else:
-                        rvalue = parts[0]
-                    rtype, rtool = "command_prefix", None
+                    # F-05: store the real command prefix (not just the binary
+                    # name) and bind the rule to the tool that requested it,
+                    # so a prefix rule granted for bash does not silently
+                    # apply to unrelated tools.
+                    rvalue = cmd[:255]
+                    rtype, rtool = "command_prefix", tool_name
                 if rvalue:
                     tstmt = (
                         sqlite_insert(TrustedRule)
                         .values(
                             id=str(uuid.uuid4()),
                             engagement_id=engagement_id,
+                            session_id=sid,
                             tool_name=rtool,
                             rule_type=rtype,
                             rule_value=rvalue,
+                            expires_at=rule_expires,
                             created_by=(decided_by or "operator")[:64],
                         )
                         .on_conflict_do_nothing(
-                            index_elements=["engagement_id", "rule_type", "rule_value"]
+                            index_elements=["engagement_id", "session_id", "rule_type", "rule_value"]
                         )
                     )
                     await session.execute(tstmt)

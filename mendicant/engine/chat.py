@@ -698,7 +698,7 @@ class ChatManager:
                 )
             return await self.tool_gate.invoke(
                 invocation,
-                context=policy_center.context_for(eid, None, chat=True),
+                context=policy_center.context_for(eid, None, chat=True, session_id=session_id),
                 worker_id=worker_id,
                 session_id=session_id,
                 cancel_event=cancel_event,
