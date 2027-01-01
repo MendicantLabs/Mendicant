@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, Eye, MessageSquare, Pause, Play, Plus, Square, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Ellipsis, Eye, ListChecks, Maximize2, MessageSquare, Pause, Play, Plus, Search, Square, Trash2 } from 'lucide-react'
 import { apiGet, apiSend, type Page } from '@/api/client'
 import type { TaskItem } from '@/api/types'
 import { fmtNum, fmtTime } from '@/lib/format'
-import { assessmentChatPath } from '@/lib/utils'
+import { assessmentChatPath, cn } from '@/lib/utils'
 import { useToast } from '@/components/Toaster'
 import { TaskWizard } from '@/components/TaskWizard'
 import { useAssessment } from '@/components/AssessmentContext'
@@ -15,6 +15,37 @@ import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/controls'
 import { EmptyState, ErrorBanner, LoadingBlock, PageHeader, StatusPill } from '@/components/ui/common'
 import { Modal } from '@/components/ui/modal'
+
+const severityStyles = {
+  critical: 'bg-critical/10 text-critical',
+  high: 'bg-high/10 text-high',
+  medium: 'bg-medium/10 text-medium',
+  low: 'bg-low/10 text-low',
+}
+
+function FindingCounts({ counts }: { counts: TaskItem['findings_counts'] }) {
+  if (!counts) return <span className="text-muted-foreground">—</span>
+  return (
+    <div className="flex flex-wrap gap-1 font-mono text-xs xl:w-max xl:flex-nowrap">
+      {Object.entries(severityStyles).map(([severity, color]) => (
+        <span
+          key={severity}
+          className={cn('min-w-5 rounded px-1 py-0.5 text-center', counts[severity] ? color : 'bg-muted text-muted-foreground')}
+          title={`${counts[severity] || 0} ${severity}`}
+        >
+          {counts[severity] || 0}<span className="sr-only"> {severity}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function DateLabel({ value }: { value?: string | null }) {
+  if (!value) return <>—</>
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return <>{value}</>
+  return <time dateTime={value} title={fmtTime(value)}>{date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</time>
+}
 
 export function TasksPage() {
   const navigate = useNavigate()
@@ -27,6 +58,7 @@ export function TasksPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [archivedView, setArchivedView] = useState(false)
   const [search, setSearch] = useState('')
+  const [actionTaskId, setActionTaskId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<TaskItem | null>(null)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleteVolume, setDeleteVolume] = useState(false)
@@ -71,120 +103,168 @@ export function TasksPage() {
 
   const items = (tasksQ.data?.items || []).filter((t) => !search.trim() || `${t.name} ${t.company} ${t.objective}`.toLowerCase().includes(search.toLowerCase()))
 
+  const filtered = Boolean(search.trim() || statusFilter)
+  const actionTask = items.find((task) => task.id === actionTaskId)
+  const requestAction = (action: string) => {
+    if (!actionTask) return
+    actionMut.mutate({ id: actionTask.id, action })
+    setActionTaskId(null)
+  }
+
   return (
-    <div className="space-y-4" data-testid="tasks-page">
+    <div className="space-y-5" data-testid="tasks-page">
       <PageHeader
         title="Assessments"
-        subtitle="Saved assessments and single-active execution (starting or resuming is only possible when no other assessment is active)"
+        subtitle="Only one assessment can run at a time."
         actions={
           <>
-            <Button variant="outline" onClick={() => navigate('/tasks/new')}>Full-page wizard</Button>
+            <Button variant="outline" onClick={() => navigate('/tasks/new')}><Maximize2 className="mr-1.5 h-4 w-4" aria-hidden="true" />Full-page wizard</Button>
             <Button onClick={() => setWizardOpen(true)} data-testid="open-new-task-wizard"><Plus className="mr-1 h-4 w-4" aria-hidden="true" />New assessment</Button>
           </>
         }
       />
 
-      <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-card p-3">
-        <div className="min-w-56 flex-1">
-          <label htmlFor="tasks-search" className="sr-only">Search assessments</label>
-          <Input id="tasks-search" placeholder="Search name, company, objective..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex gap-1 rounded-lg border bg-card p-1" role="group" aria-label="Assessment library">
+          {[
+            { label: 'Saved', archived: false, Icon: ListChecks },
+            { label: 'Archived', archived: true, Icon: Archive },
+          ].map(({ label, archived, Icon }) => (
+            <Button
+              key={label}
+              size="sm"
+              variant="ghost"
+              className={cn('h-8 gap-2 text-[13px]', archivedView === archived ? 'bg-accent text-foreground' : 'text-muted-foreground')}
+              aria-pressed={archivedView === archived}
+              onClick={() => setArchivedView(archived)}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />{label}
+            </Button>
+          ))}
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-xs text-muted-foreground">Status</span>
-          <Select aria-label="Filter assessments by status" className="h-10 w-40" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All statuses</option>
-            {['draft', 'starting', 'running', 'pausing', 'paused', 'stopping', 'completed', 'stopped', 'interrupted', 'failed'].map((s) => <option key={s} value={s}>{s}</option>)}
-          </Select>
-        </label>
-        <Button size="sm" variant={archivedView ? 'default' : 'outline'} className="h-10" onClick={() => setArchivedView((v) => !v)}>
-          {archivedView ? 'Back to saved assessments' : 'View archived'}
-        </Button>
+        <div className="relative min-w-0 basis-full sm:ml-auto sm:max-w-sm sm:flex-1 sm:basis-56">
+          <label htmlFor="tasks-search" className="sr-only">Search assessments by name, company or objective</label>
+          <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <Input type="search" id="tasks-search" className="bg-card pl-9" placeholder="Search assessments…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <Select aria-label="Filter assessments by status" className="w-full bg-card sm:w-36" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="">All statuses</option>
+          {['draft', 'starting', 'running', 'pausing', 'paused', 'stopping', 'completed', 'stopped', 'interrupted', 'failed'].map((status) => (
+            <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>
+          ))}
+        </Select>
       </div>
 
       {tasksQ.isLoading ? <LoadingBlock /> : null}
       {tasksQ.error ? <ErrorBanner error={tasksQ.error} onRetry={() => void tasksQ.refetch()} /> : null}
-      {!tasksQ.isLoading && items.length === 0 ? (
-        <EmptyState title={archivedView ? "No archived assessments" : "No assessments saved yet"} description={archivedView ? "Archived assessments appear here." : "Save an assessment as a draft and start it later. Creating or selecting an assessment never starts execution automatically."} actionLabel={archivedView ? undefined : "Create an assessment"} onAction={archivedView ? undefined : () => setWizardOpen(true)} />
+      {tasksQ.isSuccess && items.length === 0 ? (
+        filtered ? (
+          <EmptyState
+            title="No matching assessments"
+            description="Try a different name, company, objective or status."
+            actionLabel="Clear filters"
+            onAction={() => { setSearch(''); setStatusFilter('') }}
+          />
+        ) : archivedView ? (
+          <EmptyState title="No archived assessments" description="Assessments you archive will appear here." />
+        ) : (
+          <EmptyState
+            title="No assessments yet"
+            description="Create a draft to review before starting. Saving or selecting an assessment never starts a run."
+            actionLabel="Create an assessment"
+            onAction={() => setWizardOpen(true)}
+          />
+        )
       ) : null}
 
       {items.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-3 py-3 font-medium">Assessment</th>
-                <th className="px-3 py-3 font-medium">Status</th>
-                <th className="px-3 py-3 font-medium">Workers (configured)</th>
-                <th className="px-3 py-3 font-medium">Target progress</th>
-                <th className="px-3 py-3 font-medium">Findings</th>
-                <th className="px-3 py-3 font-medium">Tokens / cost</th>
-                <th className="px-3 py-3 font-medium">Updated</th>
-                <th className="px-3 py-3 font-medium">Actions</th>
+        <div className="xl:overflow-x-auto xl:rounded-lg xl:border xl:bg-card">
+          <table className="block w-full text-left text-sm xl:table">
+            <thead className="sr-only border-b bg-muted/50 text-xs text-muted-foreground xl:not-sr-only">
+              <tr className="[&>th]:px-2 [&>th]:py-3 [&>th]:font-medium">
+                <th className="!pl-5">Assessment</th>
+                <th>Status</th>
+                <th title="Configured workers">Workers</th>
+                <th>Targets tested</th>
+                <th>Findings</th>
+                <th>Usage</th>
+                <th>Updated</th>
+                <th className="text-center">Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block space-y-3 xl:table-row-group xl:space-y-0">
               {items.map((t) => {
                 const cov = t.coverage || { tested: 0, total: 0, pct: 0 }
-                const fc = t.findings_counts
+                const taskPath = `/tasks/${encodeURIComponent(t.id)}`
+                const selected = selection === t.id
+                const networks = t.scope?.allowed_networks?.length || 0
+                const domains = t.scope?.allowed_domains?.length || 0
                 return (
                   <tr
                     key={t.id}
-                    className="cursor-pointer border-b border-border last:border-0 hover:bg-accent/40"
-                    onClick={() => navigate(`/tasks/${encodeURIComponent(t.id)}`)}
+                    className={cn(
+                      'grid cursor-pointer grid-cols-2 items-center gap-4 rounded-lg border bg-card p-4 text-xs transition-colors hover:bg-accent/40 sm:grid-cols-4 xl:table-row xl:rounded-none xl:border-x-0 xl:border-t-0 xl:last:border-0 xl:[&>td]:px-2 xl:[&>td]:py-4',
+                      selected && 'bg-primary/5 shadow-[inset_3px_0_0_hsl(var(--primary))]',
+                    )}
+                    onClick={() => navigate(taskPath)}
                     data-testid={`task-row-${t.id}`}
                   >
-                    <td className="max-w-xs px-3 py-3">
-                      <p className="font-medium">{t.name}</p>
-                      <p className="line-clamp-1 text-xs text-muted-foreground" title={t.description || t.objective}>{t.description || t.objective || 'No description'}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                        {(t.scope?.allowed_networks || []).length} nets, {(t.scope?.allowed_domains || []).length} domains · created {fmtTime(t.created_at)}
+                    <td className="col-span-full min-w-0 sm:col-span-3 xl:max-w-[19rem] xl:!pl-5">
+                      <Link to={taskPath} aria-label={`Open ${t.name}`} onClick={(e) => e.stopPropagation()} className="text-sm font-semibold [overflow-wrap:anywhere] hover:underline">{t.name}</Link>
+                      <p className="mt-1 line-clamp-1 break-all text-muted-foreground" title={t.description || t.objective}>{t.description || t.objective || 'No description'}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {networks} {networks === 1 ? 'network' : 'networks'} · {domains} {domains === 1 ? 'domain' : 'domains'} · <span className="xl:sr-only 2xl:not-sr-only">Created </span><DateLabel value={t.created_at} />
                       </p>
                     </td>
-                    <td className="px-3 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <td className="col-span-full sm:col-span-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:justify-end xl:flex-col xl:items-start">
                         <StatusPill status={t.status} />
-                        {selection === t.id ? <Badge variant="secondary">Selected</Badge> : null}
-                        {['running', 'starting'].includes(t.status) ? <Badge variant="verified">Running</Badge> : null}
+                        {selected ? <Badge variant="outline" className="border-primary/30 text-primary">Selected</Badge> : null}
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-xs" data-testid={`concurrency-cell-${t.id}`}>
-                      <span className="font-mono font-semibold">{t.concurrency}</span> workers
-                      <p className="text-[11px] text-muted-foreground">{t.mode} mode</p>
+                    <td data-testid={`concurrency-cell-${t.id}`}>
+                      <span className="font-mono font-medium">{t.concurrency}</span> {t.concurrency === 1 ? 'worker' : 'workers'}
+                      <p className="mt-1 whitespace-nowrap capitalize text-muted-foreground">{t.mode}<span className="sr-only"> mode</span></p>
                     </td>
-                    <td className="px-3 py-3 text-xs">
-                      <span title={`${cov.pct}% of anchored in-scope targets tested`}>{cov.tested}/{cov.total} tested ({cov.pct}%)</span>
-                      <div className="mt-1 h-1.5 w-24 overflow-hidden rounded bg-muted"><div className="h-full bg-emerald-600" style={{ width: `${Math.min(100, cov.pct || 0)}%` }} /></div>
+                    <td>
+                      <div className="min-w-24" title={`${cov.pct}% of in-scope targets tested`}>
+                        <span className="mb-1 block text-muted-foreground xl:hidden">Targets tested</span>
+                        <div className="flex flex-wrap justify-between gap-1 font-mono tabular-nums">
+                          <span>{cov.tested}/{cov.total}<span className="sr-only"> tested</span></span>
+                          <span className="text-muted-foreground">{cov.pct}%</span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+                          <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, cov.pct || 0)}%` }} />
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-3 py-3 font-mono text-xs">
-                      {fc ? <span title="Critical / High / Medium / Low"><span className="text-red-700 dark:text-red-400">{fc.critical || 0}</span> / <span className="text-orange-700 dark:text-orange-400">{fc.high || 0}</span> / <span className="text-amber-800 dark:text-amber-300">{fc.medium || 0}</span> / <span className="text-sky-700 dark:text-sky-400">{fc.low || 0}</span></span> : '-'}
+                    <td>
+                      <span className="mb-1 block text-muted-foreground xl:hidden">Findings</span>
+                      <FindingCounts counts={t.findings_counts} />
                     </td>
-                    <td className="px-3 py-3 font-mono text-xs">{fmtNum(t.tokens_used || 0)}{t.cost_usd !== null && t.cost_usd !== undefined ? ` · $${t.cost_usd.toFixed(2)}` : ''}</td>
-                    <td className="px-3 py-3 text-xs text-muted-foreground">
-                      <div>Updated {fmtTime(t.updated_at)}</div>
-                      <div>Activity: {t.last_activity_at ? fmtTime(t.last_activity_at) : 'No recorded activity'}</div>
+                    <td className="whitespace-nowrap tabular-nums">
+                      <p>{fmtNum(t.tokens_used)} tokens</p>
+                      {t.cost_usd != null ? <p className="mt-1 text-muted-foreground">${t.cost_usd.toFixed(2)}</p> : null}
                     </td>
-                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Button size="sm" variant={selection === t.id ? 'secondary' : 'ghost'} title="Select assessment context (does not start execution)" aria-label={`Select assessment ${t.name}`} onClick={() => { setSelection(t.id); pushToast({ title: `Selected context: ${t.name}`, tone: 'info' }) }}><Check className="h-4 w-4" aria-hidden="true" /></Button>
-                        <Button size="sm" variant="outline" aria-label={`Open chat for ${t.name}`} onClick={() => navigate(`/tasks/${encodeURIComponent(t.id)}?chat=open`)}>
-                          <MessageSquare className="mr-1 h-4 w-4" aria-hidden="true" />Chat
-                        </Button>
-                        <Button size="sm" variant="ghost" title="Open assessment" aria-label={`Open ${t.name}`} onClick={() => navigate(`/tasks/${encodeURIComponent(t.id)}`)}><Eye className="h-4 w-4" aria-hidden="true" /></Button>
-                        {['draft', 'paused', 'stopped', 'interrupted', 'failed', 'completed'].includes(t.status) ? (
-                          <Button size="sm" variant="ghost" title="Start or resume" aria-label={`Start or resume ${t.name}`} onClick={() => actionMut.mutate({ id: t.id, action: t.status === 'draft' ? 'start' : 'resume' })}><Play className="h-4 w-4" aria-hidden="true" /></Button>
-                        ) : null}
-                        {['running', 'starting'].includes(t.status) ? (
-                          <Button size="sm" variant="ghost" title="Pause task" aria-label={`Pause ${t.name}`} onClick={() => actionMut.mutate({ id: t.id, action: 'pause' })}><Pause className="h-4 w-4" aria-hidden="true" /></Button>
-                        ) : null}
+                    <td className="col-span-full xl:whitespace-nowrap">
+                      <span className="xl:hidden">Updated </span><DateLabel value={t.updated_at} />
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {t.last_activity_at ? <>Active <DateLabel value={t.last_activity_at} /></> : 'No activity'}
+                      </p>
+                    </td>
+                    <td className="col-span-full border-t pt-3 xl:w-20 xl:border-0 xl:!pr-4" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1 text-muted-foreground xl:min-w-max xl:justify-end">
                         {['running', 'pausing', 'paused', 'starting'].includes(t.status) ? (
-                          <Button size="sm" variant="ghost" title="Stop assessment" aria-label={`Stop ${t.name}`} onClick={() => actionMut.mutate({ id: t.id, action: 'stop' })}><Square className="h-4 w-4" aria-hidden="true" /></Button>
+                          <Button size="icon" variant="ghost" className="text-critical hover:bg-critical/10 hover:text-critical" title="Stop assessment" aria-label={`Stop ${t.name}`} onClick={() => actionMut.mutate({ id: t.id, action: 'stop' })}>
+                            <Square className="h-4 w-4" aria-hidden="true" />
+                          </Button>
                         ) : null}
-                        {t.archived ? (
-                          <Button size="sm" variant="ghost" title="Unarchive assessment" aria-label={`Unarchive ${t.name}`} onClick={() => actionMut.mutate({ id: t.id, action: 'unarchive' })}>Unarchive</Button>
-                        ) : (
-                          <Button size="sm" variant="ghost" title="Archive assessment" aria-label={`Archive ${t.name}`} onClick={() => actionMut.mutate({ id: t.id, action: 'archive' })}><Archive className="h-4 w-4" aria-hidden="true" /></Button>
-                        )}
-                        <Button size="sm" variant="ghost" title="Delete assessment" aria-label={`Delete ${t.name}`} onClick={() => { setDeleteTarget(t); setDeleteConfirmText('') }}><Trash2 className="h-4 w-4" aria-hidden="true" /></Button>
+                        <Button size="icon" variant="ghost" className="ml-auto" title="Open chat" aria-label={`Open chat for ${t.name}`} onClick={() => navigate(`${taskPath}?chat=open`)}>
+                          <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                        <Button size="icon" variant="ghost" title="More actions" aria-label={`More actions for ${t.name}`} aria-haspopup="dialog" onClick={() => setActionTaskId(t.id)}>
+                          <Ellipsis className="h-5 w-5" aria-hidden="true" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -193,6 +273,66 @@ export function TasksPage() {
             </tbody>
           </table>
         </div>
+      ) : null}
+
+      {actionTask ? (
+        <Modal open onClose={() => setActionTaskId(null)} title={actionTask.name}>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <StatusPill status={actionTask.status} />
+            {actionTask.archived ? <Badge variant="outline">Archived</Badge> : null}
+          </div>
+          <div className="grid gap-1 [&>button]:justify-start [&>button]:gap-3 [&_svg]:size-4">
+            <Button variant="ghost" onClick={() => navigate(`/tasks/${encodeURIComponent(actionTask.id)}`)}>
+              <Eye aria-hidden="true" />Open assessment
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={`Select assessment ${actionTask.name}`}
+              aria-pressed={selection === actionTask.id}
+              onClick={() => {
+                setSelection(actionTask.id)
+                setActionTaskId(null)
+                pushToast({ title: `Selected context: ${actionTask.name}`, tone: 'info' })
+              }}
+            >
+              <Check aria-hidden="true" />Use as assessment filter
+            </Button>
+            <hr className="my-1" />
+            {['draft', 'paused', 'stopped', 'interrupted', 'failed', 'completed'].includes(actionTask.status) ? (
+              <Button variant="ghost" aria-label={`Start or resume ${actionTask.name}`} onClick={() => requestAction(actionTask.status === 'draft' ? 'start' : 'resume')}>
+                <Play aria-hidden="true" />{actionTask.status === 'draft' ? 'Start assessment' : 'Resume assessment'}
+              </Button>
+            ) : null}
+            {['running', 'starting'].includes(actionTask.status) ? (
+              <Button variant="ghost" aria-label={`Pause ${actionTask.name}`} onClick={() => requestAction('pause')}>
+                <Pause aria-hidden="true" />Pause assessment
+              </Button>
+            ) : null}
+            {['running', 'pausing', 'paused', 'starting'].includes(actionTask.status) ? (
+              <Button variant="ghost" className="text-critical hover:bg-critical/10 hover:text-critical" onClick={() => requestAction('stop')}>
+                <Square aria-hidden="true" />Stop assessment
+              </Button>
+            ) : null}
+            {actionTask.archived ? (
+              <Button variant="ghost" aria-label={`Unarchive ${actionTask.name}`} onClick={() => requestAction('unarchive')}>
+                <ArchiveRestore aria-hidden="true" />Unarchive assessment
+              </Button>
+            ) : (
+              <Button variant="ghost" aria-label={`Archive ${actionTask.name}`} onClick={() => requestAction('archive')}>
+                <Archive aria-hidden="true" />Archive assessment
+              </Button>
+            )}
+            <hr className="my-1" />
+            <Button
+              variant="ghost"
+              className="text-critical hover:bg-critical/10 hover:text-critical"
+              aria-label={`Delete ${actionTask.name}`}
+              onClick={() => { setActionTaskId(null); setDeleteTarget(actionTask); setDeleteConfirmText('') }}
+            >
+              <Trash2 aria-hidden="true" />Delete assessment
+            </Button>
+          </div>
+        </Modal>
       ) : null}
 
       <Modal open={wizardOpen} onClose={() => setWizardOpen(false)} title="New assessment wizard" wide>
@@ -224,7 +364,7 @@ export function TasksPage() {
 export function NewTaskPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <PageHeader title="New assessment" subtitle="4-step authorized assessment creation wizard (saves without starting by default)" />
+      <PageHeader title="New assessment" subtitle="Review your authorization and save a draft in four steps. Starting a run is a separate action." />
       <div className="rounded-lg border border-border bg-card p-5">
         <TaskWizard />
       </div>

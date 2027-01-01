@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Network, Table2, Upload } from 'lucide-react'
 import { useAssessment } from '@/components/AssessmentContext'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -106,43 +107,43 @@ function AssetsPageInner() {
     <div className="space-y-4" data-testid="assets-page">
       <PageHeader
         title="Assets"
-        subtitle={taskParam ? (taskParam === 'standalone' ? 'Unassigned assets with no assessment membership' : 'Assets anchored to the selected assessment (per-assessment scope flags)') : 'Shared, deduplicated asset graph across assessments'}
-        actions={<Button onClick={() => setImportOpen(true)} data-testid="import-assets-button">Import assets</Button>}
+        subtitle={taskParam ? (taskParam === 'standalone' ? 'Unassigned assets with no assessment membership' : 'Assets and scope for this assessment.') : 'Review assets and scope across assessments.'}
+        actions={<Button onClick={() => setImportOpen(true)} data-testid="import-assets-button" className="gap-2"><Upload size={16} />Import assets</Button>}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
-        <div className="flex gap-1" role="group" aria-label="Asset view switcher">
-          <Button size="sm" variant={view === 'table' ? 'default' : 'outline'} aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</Button>
-          <Button size="sm" variant={view === 'graph' ? 'default' : 'outline'} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>Asset graph</Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-lg border bg-card p-1" role="group" aria-label="Asset view switcher">
+          <Button size="sm" variant="ghost" className={view === 'table' ? 'h-8 gap-2 bg-accent' : 'h-8 gap-2 text-muted-foreground'} aria-pressed={view === 'table'} onClick={() => setView('table')}><Table2 size={15} />Table</Button>
+          <Button size="sm" variant="ghost" className={view === 'graph' ? 'h-8 gap-2 bg-accent' : 'h-8 gap-2 text-muted-foreground'} aria-pressed={view === 'graph'} onClick={() => setView('graph')}><Network size={15} />Asset graph</Button>
         </div>
         <label className="flex items-center gap-2 text-xs">
-          <span>Highlight coverage for task:</span>
+          <span className="text-muted-foreground">Highlight coverage</span>
           <Input aria-label="Coverage highlight task ID" className="h-8 w-52 text-xs" placeholder="Task ID (optional)" value={coverageTaskId} onChange={(e) => setCoverageTaskId(e.target.value)} />
         </label>
       </div>
 
-      <div className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-4 lg:grid-cols-4 [&>label]:min-w-0 [&>label]:text-muted-foreground">
         <label className="text-xs">Company
-          <Select aria-label="Company filter" className="mt-1 h-9" value={company} onChange={(e) => setCompany(e.target.value)}>
+          <Select aria-label="Company filter" className="mt-1.5 h-9 text-[13px]" value={company} onChange={(e) => setCompany(e.target.value)}>
             <option value="">All companies</option>
             {companies.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
         </label>
         <label className="text-xs">Node type
-          <Select aria-label="Node type filter" className="mt-1 h-9" value={nodeType} onChange={(e) => setNodeType(e.target.value)}>
+          <Select aria-label="Node type filter" className="mt-1.5 h-9 text-[13px]" value={nodeType} onChange={(e) => setNodeType(e.target.value)}>
             <option value="">All node types</option>
             {nodeTypes.map((t) => <option key={t} value={t}>{t}</option>)}
           </Select>
         </label>
         <label className="text-xs">Scope
-          <Select aria-label="Scope filter" className="mt-1 h-9" value={inScope} onChange={(e) => setInScope(e.target.value)}>
+          <Select aria-label="Scope filter" className="mt-1.5 h-9 text-[13px]" value={inScope} onChange={(e) => setInScope(e.target.value)}>
             <option value="">All</option>
             <option value="true">In scope</option>
             <option value="false">Out of scope</option>
           </Select>
         </label>
         <label className="text-xs">Search value
-          <Input aria-label="Search asset value" className="mt-1 h-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter value..." />
+          <Input aria-label="Search asset value" className="mt-1.5 h-9 text-[13px]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter value..." />
         </label>
       </div>
 
@@ -151,17 +152,17 @@ function AssetsPageInner() {
       {assetsQ.data && scopeAssets.length === 0 ? <EmptyState title="No assets match filters" description="Import nmap XML to populate assets or widen the filters." actionLabel="Import assets" onAction={() => setImportOpen(true)} /> : null}
 
       {view === 'table' && scopeAssets.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2">Type</th><th className="px-3 py-2">Value</th><th className="px-3 py-2">Company</th><th className="px-3 py-2">In scope</th></tr></thead>
+        <div className="max-h-[65dvh] overflow-auto rounded-lg border bg-card">
+          <table className="record-table">
+            <thead><tr><th>Type</th><th>Value</th><th>Company</th><th>In scope</th></tr></thead>
             <tbody>
               {scopeAssets.map((a) => (
                 <tr key={a.id} onClick={() => openAsset(a.id)} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent/40" data-testid={`asset-row-${a.id}`}>
-                  <td className="px-3 py-2"><Badge variant="outline">{a.node_type}</Badge></td>
-                  <td className="px-3 py-2 font-mono text-xs">{a.value}</td>
-                  <td className="px-3 py-2 text-xs">{a.company || '-'}</td>
-                  <td className="px-3 py-2 text-xs" onClick={(e) => e.stopPropagation()}>
-                    <label className="inline-flex items-center gap-2">
+                  <td data-label="Type"><Badge variant="outline">{a.node_type}</Badge></td>
+                  <td data-label="Value" data-wide className="order-[-2] font-mono text-xs"><button type="button" onClick={(e) => { e.stopPropagation(); openAsset(a.id) }}>{a.value}</button></td>
+                  <td data-label="Company" data-wide className="text-xs">{a.company || '-'}</td>
+                  <td data-label="Scope" className="order-[-1] text-xs" onClick={(e) => e.stopPropagation()}>
+                    <label className="inline-flex items-center gap-2 whitespace-nowrap">
                       <input type="checkbox" checked={a.in_scope !== false} onChange={() => toggleScopeMut.mutate(a)} className="h-4 w-4" />
                       <span>{a.in_scope !== false ? 'In scope' : 'Out of scope'}</span>
                     </label>
@@ -178,7 +179,7 @@ function AssetsPageInner() {
       ) : null}
 
       {selectedAsset ? (
-        <div className="space-y-3 rounded-lg border border-border bg-card p-4" data-testid="asset-drawer">
+        <div className="space-y-3 rounded-lg border bg-card p-5 [overflow-wrap:anywhere]" data-testid="asset-drawer">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold">{selectedAsset.value}</h2>
             <Button size="sm" variant="ghost" onClick={() => { setSelectedAssetId(null); const n = new URLSearchParams(searchParams); n.delete('asset'); setSearchParams(n, { replace: true }) }}>Close</Button>

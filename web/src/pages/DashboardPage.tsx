@@ -1,62 +1,86 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { ArrowRight, ChevronDown, Plus, Radio, RefreshCw } from 'lucide-react'
 import { apiGet } from '@/api/client'
 import type { ActivityItem, DashboardSummary, LlmProfile } from '@/api/types'
 import { fmtCost, fmtNum } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { useMendicantEvents } from '@/hooks/useMendicantEvents'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useAssessment } from '@/components/AssessmentContext'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/controls'
-import { ErrorBanner, LoadingBlock, PageHeader, SeverityBadge, StatusPill } from '@/components/ui/common'
+import { ErrorBanner, LoadingBlock, StatusPill } from '@/components/ui/common'
 import { OversightWorkspace } from '@/components/oversight/OversightWorkspace'
+import { Terrain } from '@/components/Terrain'
+import { MetricArt, type Illustration } from '@/components/dashboard/MetricArt'
+import { SeverityChart, TokenChart } from '@/components/dashboard/Charts'
+import { ActivityFeed, RecentAssessments, TopFindings } from '@/components/dashboard/Records'
 
-const FEED_FILTERS = [
-  { key: 'all', label: 'All', match: () => true },
-  { key: 'tool_use', label: 'tool_use', match: (k: string) => k.startsWith('tool.') || k === 'tool_use' },
-  { key: 'tool_result', label: 'tool_result', match: (k: string) => k.includes('finished') || k === 'tool_result' },
-  { key: 'finding', label: 'finding', match: (k: string) => k.startsWith('finding.') || k.startsWith('retest.') },
-  { key: 'approval', label: 'approval', match: (k: string) => k.startsWith('approval.') },
-  { key: 'planner', label: 'planner', match: (k: string) => k.includes('planner') || k.startsWith('intent.') || k.startsWith('task.') },
-]
+type Brief = NonNullable<DashboardSummary['active_assessment']>
 
-function fmtElapsed(seconds?: number | null): string {
-  const s = Math.max(0, Math.floor(Number(seconds || 0)))
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m ${s % 60}s`
-  const h = Math.floor(m / 60)
-  return `${h}h ${m % 60}m`
+function AssessmentStatus({ task, selected }: { task: Brief; selected?: boolean }) {
+  const seconds = Math.floor(task.elapsed_s || 0)
+  const elapsed = seconds >= 3600 ? Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds / 60 % 60) + 'm'
+    : seconds >= 60 ? Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's' : seconds + 's'
+  return (
+    <Card className="space-y-3 px-5 py-4" data-testid={selected ? 'selected-assessment-strip' : 'active-assessment-panel'}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="eyebrow">{selected ? 'Selected assessment' : 'Active assessment'}</span>
+        <Link to={'/tasks/' + encodeURIComponent(task.id)} className="break-all font-semibold hover:text-primary">{task.name}</Link>
+        <StatusPill status={task.status} />
+        <span className="ml-auto text-sm tabular-nums">{task.status === 'draft' ? 'Not started' : elapsed + ' elapsed'}</span>
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+        <span>{task.configured_workers} workers configured</span>
+        {!selected && <>
+          <span>{task.allocated_workers} allocated</span>
+          <span>{task.executing_workers} executing</span>
+          <span>{task.available_worker_slots} slots available</span>
+          <span>{fmtNum(task.tokens_used)} tokens · {fmtCost(task.cost_usd)}</span>
+        </>}
+        <span className="ml-auto">{task.progress?.tested ?? 0}/{task.progress?.total ?? 0} targets tested · {Math.round(task.progress_pct || 0)}%</span>
+      </div>
+      <div className="h-1 overflow-hidden rounded bg-muted">
+        <div className="h-full bg-primary" style={{ width: Math.min(100, task.progress_pct || 0) + '%' }} />
+      </div>
+    </Card>
+  )
 }
 
-function TokenChart({ series }: { series: DashboardSummary['token_series'] }) {
-  if (!series || series.length === 0) {
-    return <p className="text-sm text-muted-foreground">Token usage series appears once LLM calls complete.</p>
-  }
-  const maxVal = Math.max(1, ...series.map((s) => (s.input_tokens || 0) + (s.output_tokens || 0)))
+function Metric({ label, value, to, art, color, children }: {
+  label: string; value: number; to: string; art: Illustration; color: string; children: ReactNode
+}) {
   return (
-    <div className="overflow-x-auto">
-      <svg viewBox={`0 0 ${Math.max(480, series.length * 42)} 200`} className="h-48 w-full min-w-[320px]" role="img" aria-label="Stacked daily token usage bar chart">
-        <title>Stacked daily token usage: blue input tokens, purple output tokens</title>
-        {series.map((s, i) => {
-          const inH = Math.round(((s.input_tokens || 0) / maxVal) * 140)
-          const outH = Math.round(((s.output_tokens || 0) / maxVal) * 140)
-          const x = i * 42 + 8
-          return (
-            <g key={`${s.date}-${i}`}>
-              <rect x={x} y={165 - inH} width={26} height={inH} fill="#2563eb" />
-              <rect x={x} y={165 - inH - outH} width={26} height={outH} fill="#9333ea" />
-              <text x={x + 13} y={185} textAnchor="middle" fontSize="9" fill="currentColor">{s.date.slice(5)}</text>
-            </g>
-          )
-        })}
-      </svg>
-      <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-blue-600" aria-hidden="true" /> Input tokens</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-purple-600" aria-hidden="true" /> Output tokens</span>
-      </div>
+    <Link to={to} className="group relative isolate overflow-hidden rounded-lg border bg-card p-3.5 transition-colors hover:border-muted-foreground/60 sm:p-5">
+      <span className={cn('absolute inset-0 -z-10 max-sm:-right-2 max-sm:opacity-80', color)}><MetricArt type={art} /></span>
+      <p className="text-[12px] font-medium text-foreground/75 sm:text-[13px]">{label}</p>
+      <p className="my-2 text-[29px] font-semibold leading-tight tracking-[-0.045em] sm:text-[34px]" title={value.toLocaleString()}>
+        {value >= 100000 ? fmtNum(value) : value.toLocaleString()}
+      </p>
+      <div className="text-[11px] text-muted-foreground sm:text-xs">{children}</div>
+    </Link>
+  )
+}
+
+function KeyMetrics({ data }: { data: DashboardSummary }) {
+  const { active_tasks: tasks, confirmed_findings: findings, asset_nodes: assets, tool_executions: tools } = data
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 min-[1110px]:grid-cols-4">
+      <Metric label="Assessments" value={tasks.total_non_archived ?? tasks.running + tasks.paused} to="/tasks" art="layers" color="text-primary">
+        {tasks.running} running <span className="mx-1">·</span> {tasks.paused} paused
+      </Metric>
+      <Metric label="Verified findings" value={findings.total} to="/findings" art="shield" color="text-critical">
+        <span className="text-critical">{findings.critical} critical</span> <span className="mx-1">·</span> {findings.high} high
+      </Metric>
+      <Metric label="Assets" value={assets.total} to="/assets" art="cubes" color="text-low">
+        {assets.in_scope.toLocaleString()} in scope
+      </Metric>
+      <Metric label="Tool executions" value={tools.last_24h} to="/tool-executions" art="terminal" color="text-violet">
+        <span title={tools.total.toLocaleString() + ' total recorded'}>Last 24 hours</span>
+        {!!tools.blocked_by_scope && <span className="text-critical"> · {tools.blocked_by_scope} blocked</span>}
+      </Metric>
     </div>
   )
 }
@@ -65,19 +89,18 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const events = useMendicantEvents()
   const { selection, mode, contextKey } = useAssessment()
-  const [range, setRange] = useState('7d')
+  const [range, setRange] = useState('30d')
   const [profileFilter, setProfileFilter] = useState('')
-  const [refreshMode, setRefreshMode] = useState<'live' | '30s'>('live')
-  const [feedFilter, setFeedFilter] = useState('all')
+  const [refreshMode, setRefreshMode] = useState('live')
   const [liveFeed, setLiveFeed] = useState<ActivityItem[]>([])
 
   const summaryQ = useQuery({
-    queryKey: ['dashboard', range, profileFilter, refreshMode, contextKey],
-    queryFn: () =>
-      apiGet<DashboardSummary>(
-        `/api/dashboard/summary?range=${encodeURIComponent(range)}${profileFilter ? `&profile_id=${encodeURIComponent(profileFilter)}` : ''}${mode !== 'all' ? `&task_id=${encodeURIComponent(selection)}` : ''}`,
-      ),
+    queryKey: ['dashboard', contextKey, range, profileFilter],
+    queryFn: () => apiGet<DashboardSummary>(
+      `/api/dashboard/summary?range=${range}${profileFilter ? '&profile_id=' + encodeURIComponent(profileFilter) : ''}${mode !== 'all' ? '&task_id=' + encodeURIComponent(selection) : ''}`,
+    ),
     refetchInterval: refreshMode === '30s' ? 30000 : false,
+    placeholderData: (old, query) => query?.queryKey[1] === contextKey ? old : undefined,
   })
   const profilesQ = useQuery({
     queryKey: ['llm-profiles', 'dashboard'],
@@ -86,234 +109,105 @@ export function DashboardPage() {
 
   useEffect(() => {
     setLiveFeed([])
-  }, [contextKey])
-
-  useEffect(() => {
     return events.subscribe((ev) => {
-      setLiveFeed((prev) => {
-        if (mode === 'assessment' && ev.engagement_id && ev.engagement_id !== selection) return prev
-        if (mode === 'standalone' && ev.engagement_id) return prev
-        return [ev, ...prev.filter((x) => x.id !== ev.id)].slice(0, 80)
-      })
+      if (mode === 'assessment' && ev.engagement_id !== selection) return
+      if (mode === 'standalone' && ev.engagement_id) return
+      setLiveFeed((prev) => [ev, ...prev.filter((x) => x.id !== ev.id)].slice(0, 80))
     })
-  }, [events, mode, selection])
+  }, [events.subscribe, mode, selection])
 
   const feedItems = useMemo(() => {
-    const base = liveFeed.length > 0 ? liveFeed : (summaryQ.data?.recent_activity || [])
-    const matcher = (FEED_FILTERS.find((f) => f.key === feedFilter) || FEED_FILTERS[0]).match
-    return base.filter((item) => matcher(item.kind || '')).slice(0, 40)
-  }, [liveFeed, summaryQ.data, feedFilter])
+    const recent = summaryQ.data?.recent_activity || []
+    return [...new Map([...recent, ...liveFeed].map((ev) => [ev.id, ev])).values()].sort((a, b) => b.id - a.id)
+  }, [liveFeed, summaryQ.data])
 
   if (summaryQ.isLoading) return <LoadingBlock rows={4} />
-  if (summaryQ.error) return <ErrorBanner error={summaryQ.error} onRetry={() => void summaryQ.refetch()} />
-  const d = summaryQ.data!
-  const workspaceTaskId = mode === 'assessment'
-    ? selection
-    : d.active_assessment?.id || d.selected_assessment?.id || ''
-  const workspaceTaskName = mode === 'assessment'
-    ? d.selected_assessment?.name
-    : d.active_assessment?.name || d.selected_assessment?.name
-
+  if (summaryQ.error || !summaryQ.data) return <ErrorBanner error={summaryQ.error} onRetry={() => void summaryQ.refetch()} />
+  const d = summaryQ.data
+  const current = mode === 'assessment' ? d.selected_assessment : d.active_assessment
+  const usage = d.token_usage
+  const profiles = profilesQ.data?.items || []
+  const all = mode === 'all'
+  const firstRun = all && d.active_tasks.total_non_archived === 0 && !d.active_assessment
   return (
-    <div className="space-y-5" data-testid="dashboard-page">
-      <PageHeader
-        title="Overview"
-        subtitle={mode === 'all'
-          ? 'Aggregate statistics across all assessments and standalone data (live from SQLite)'
-          : mode === 'standalone'
-            ? 'Statistics scoped to explicit Standalone (unassigned) data'
-            : `Statistics scoped to selected assessment: ${d.selected_assessment?.name || 'Saved assessment'}`}
-        actions={
-          <label className="flex items-center gap-2 text-sm">
-            <span className="text-xs text-muted-foreground">Refresh</span>
-            <Select aria-label="Refresh interval" className="h-9 w-32" value={refreshMode} onChange={(e) => setRefreshMode(e.target.value as 'live' | '30s')}>
-              <option value="live">Live SSE</option>
-              <option value="30s">30s</option>
-            </Select>
+    <div className="space-y-4" data-testid="dashboard-page">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-1.5">
+        <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.04em] sm:text-[30px]">Dashboard</h1>
+        <div className="flex items-center gap-2.5">
+          <label className="relative flex h-[38px] items-center gap-2 rounded-md border border-input bg-card px-2.5 text-[13px] font-medium hover:bg-accent focus-within:ring-2 focus-within:ring-ring sm:px-3">
+            {refreshMode === 'live' ? <Radio size={16} className={events.connected ? 'text-primary' : 'text-medium'} /> : <RefreshCw size={15} />}
+            <span className="hidden sm:inline">{refreshMode === 'live' ? 'Live updates' : 'Every 30s'}</span>
+            <ChevronDown className="hidden text-muted-foreground sm:block" size={14} />
+            <select aria-label="Refresh interval" className="absolute inset-0 w-full opacity-0" value={refreshMode} onChange={(e) => setRefreshMode(e.target.value)}>
+              <option value="live">Live updates</option>
+              <option value="30s">Every 30s</option>
+            </select>
           </label>
-        }
-      />
-
-      {workspaceTaskId ? (
-        <OversightWorkspace taskId={workspaceTaskId} taskName={workspaceTaskName} />
-      ) : null}
-
-      <Card data-testid="active-assessment-panel">
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>Active assessment</CardTitle>
-              <CardDescription>Single-active execution slot and actual live worker allocation</CardDescription>
-            </div>
-            {d.active_assessment ? <StatusPill status={d.active_assessment.status} /> : <Badge variant="outline">None running</Badge>}
-          </div>
-        </CardHeader>
-        <CardContent>
-          {d.active_assessment ? (
-            <div className="space-y-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link to={`/tasks/${encodeURIComponent(d.active_assessment.id)}`} className="text-base font-semibold underline">{d.active_assessment.name}</Link>
-                <span className="text-xs text-muted-foreground">Elapsed execution: {fmtElapsed(d.active_assessment.elapsed_s)}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
-                <div className="rounded-md border border-border p-2.5"><p className="text-muted-foreground">Configured workers</p><p className="mt-1 text-xl font-bold">{d.active_assessment.configured_workers}</p></div>
-                <div className="rounded-md border border-border p-2.5"><p className="text-muted-foreground">Allocated workers</p><p className="mt-1 text-xl font-bold">{d.active_assessment.allocated_workers}</p></div>
-                <div className="rounded-md border border-border p-2.5"><p className="text-muted-foreground">Actively executing</p><p className="mt-1 text-xl font-bold">{d.active_assessment.executing_workers}</p></div>
-                <div className="rounded-md border border-border p-2.5"><p className="text-muted-foreground">Available slots</p><p className="mt-1 text-xl font-bold">{d.active_assessment.available_worker_slots}</p></div>
-                <div className="rounded-md border border-border p-2.5"><p className="text-muted-foreground">Progress</p><p className="mt-1 text-xl font-bold">{Math.round(d.active_assessment.progress_pct || 0)}%</p></div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {d.active_assessment.progress?.tested ?? 0}/{d.active_assessment.progress?.total ?? 0} in-scope targets tested · Tokens {fmtNum(d.active_assessment.tokens_used)} · {fmtCost(d.active_assessment.cost_usd)}
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-md border border-dashed border-border p-4 text-sm">
-              <p className="font-medium">No assessment is currently running</p>
-              <p className="mt-1 text-xs text-muted-foreground">You can create a new assessment or open a saved assessment below and start it explicitly. Navigating or switching assessments never starts execution.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => navigate('/tasks')}>Browse saved assessments</Button>
-                <Button size="sm" variant="outline" onClick={() => navigate('/tasks/new')}>New assessment</Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {d.selected_assessment ? (
-        <Card data-testid="selected-assessment-strip">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">Selected assessment context:</span>
-              <Link to={`/tasks/${encodeURIComponent(d.selected_assessment.id)}`} className="font-medium underline">{d.selected_assessment.name}</Link>
-              <StatusPill status={d.selected_assessment.status} />
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
-              <span>Configured workers: {d.selected_assessment.configured_workers}</span>
-              <span>{d.selected_assessment.status === 'draft' ? 'Not started (0s elapsed)' : `Elapsed ${fmtElapsed(d.selected_assessment.elapsed_s)}`}</span>
-              <span>Progress {Math.round(d.selected_assessment.progress_pct || 0)}%</span>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Confirmed findings</CardDescription><CardTitle className="text-3xl">{d.confirmed_findings.total}</CardTitle></CardHeader>
-          <CardContent className="flex flex-wrap gap-1 text-xs">
-            <Badge variant="critical">Critical {d.confirmed_findings.critical}</Badge>
-            <Badge variant="high">High {d.confirmed_findings.high}</Badge>
-            <Badge variant="medium">Medium {d.confirmed_findings.medium}</Badge>
-            <Badge variant="low">Low {d.confirmed_findings.low}</Badge>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Asset nodes</CardDescription><CardTitle className="text-3xl">{d.asset_nodes.total}</CardTitle></CardHeader>
-          <CardContent className="text-xs text-muted-foreground">{mode === 'all' ? `Shared asset graph (${d.asset_nodes.in_scope} in scope)` : mode === 'standalone' ? `Unassigned assets (${d.asset_nodes.in_scope} in scope)` : `Assessment membership assets (${d.asset_nodes.in_scope} in scope)`}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Tool executions (24h)</CardDescription><CardTitle className="text-3xl">{d.tool_executions.last_24h}</CardTitle></CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {d.tool_executions.total} total recorded
-            {(d.tool_executions.blocked_by_scope || 0) > 0 ? <span className="ml-2 font-semibold text-red-700 dark:text-red-300">{d.tool_executions.blocked_by_scope} scope-blocked</span> : null}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardDescription>Token usage</CardDescription><CardTitle className="text-3xl">{fmtNum(d.token_usage.input_tokens + d.token_usage.output_tokens)}</CardTitle></CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            In {fmtNum(d.token_usage.input_tokens)} / Out {fmtNum(d.token_usage.output_tokens)} · {fmtCost(d.token_usage.cost_usd)}
-          </CardContent>
-        </Card>
+          <Button className="h-[38px] gap-1.5 px-2.5 sm:px-3.5" onClick={() => navigate('/tasks/new')}>
+            <Plus size={17} /> New assessment
+          </Button>
+        </div>
       </div>
-
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><CardTitle>Token usage</CardTitle><CardDescription>Daily input and output token breakdown</CardDescription></div>
+      {d.active_assessment && <AssessmentStatus task={d.active_assessment} />}
+      {d.selected_assessment && d.selected_assessment.id !== d.active_assessment?.id && <AssessmentStatus task={d.selected_assessment} selected />}
+      {firstRun && (
+        <Card className="relative isolate overflow-hidden p-6" data-testid="active-assessment-panel">
+          <Terrain className="absolute inset-y-0 right-0 -z-10 hidden h-full w-[60%] brightness-50 [mask-image:linear-gradient(to_right,transparent,black_40%)] md:block dark:brightness-100" />
+          <h2 className="text-xl font-semibold tracking-tight">Set up your first assessment</h2>
+          <p className="my-2 max-w-sm text-sm text-muted-foreground">Save a draft to define what’s in scope. You decide when to start it.</p>
+          <Link className="mt-2 inline-flex items-center gap-2 text-sm font-medium text-primary" to="/tasks/new">Create draft <ArrowRight size={15} /></Link>
+        </Card>
+      )}
+      <KeyMetrics data={d} />
+      {current && <OversightWorkspace taskId={current.id} taskName={current.name} />}
+      <div className="grid gap-4 min-[1110px]:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)]">
+        <Card className="flex flex-col p-5 sm:p-[22px]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="panel-title">Token usage</h2>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex gap-1" role="group" aria-label="Token chart range">
+              <Select id="dash-profile-filter" aria-label="Filter token usage by profile" className="h-8 w-[116px] border-border pl-2.5 text-xs"
+                value={profileFilter} onChange={(e) => setProfileFilter(e.target.value)}>
+                <option value="">All profiles</option>
+                {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+              <div className="flex rounded-md bg-muted p-[3px]" role="group" aria-label="Token chart range">
                 {['7d', '30d', '90d'].map((r) => (
-                  <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)} className={`rounded-md border px-2.5 py-1 text-xs ${range === r ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`}>
-                    {r === '90d' ? '3 months' : r}
-                  </button>
+                  <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)}
+                    className={cn('rounded-[5px] px-2.5 py-[5px] text-xs font-medium transition-colors',
+                      range === r ? 'bg-card text-foreground shadow-sm dark:bg-input' : 'text-muted-foreground hover:text-foreground')}>{r}</button>
                 ))}
               </div>
-              <label htmlFor="dash-profile-filter" className="sr-only">Filter token usage by profile</label>
-              <Select id="dash-profile-filter" className="h-9 w-48 text-xs" value={profileFilter} onChange={(e) => setProfileFilter(e.target.value)}>
-                <option value="">All LLM profiles</option>
-                {(profilesQ.data?.items || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
             </div>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <TokenChart series={d.token_series || []} />
-          <div className="flex flex-wrap gap-2">
-            {(profilesQ.data?.items || []).map((p) => (
-              <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs">
-                <span className={`h-2 w-2 rounded-full ${p.health && p.health !== 'healthy' ? 'bg-amber-500' : 'bg-emerald-500'}`} aria-hidden="true" />
-                {p.name}: {p.health || 'Healthy'} · max {p.max_concurrent || 1} concurrent
-              </span>
-            ))}
+          <div aria-busy={summaryQ.isPlaceholderData} className={cn('flex-1', summaryQ.isPlaceholderData && 'opacity-40')}>
+            <TokenChart key={range + profileFilter} series={d.token_series || []} />
           </div>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Activity feed</CardTitle>
-            <div className="flex flex-wrap gap-1.5 pt-2" role="group" aria-label="Activity kind filters">
-              {FEED_FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  aria-pressed={feedFilter === f.key}
-                  onClick={() => setFeedFilter(f.key)}
-                  className={`rounded-full border px-2.5 py-1 text-xs ${feedFilter === f.key ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card'}`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-2" data-testid="activity-feed" aria-live="polite">
-              {feedItems.length === 0 ? <li className="text-sm text-muted-foreground">No activity events match this filter yet. Events stream in live via SSE.</li> : null}
-              {feedItems.map((ev, idx) => {
-                const p = ev.payload || {}
-                const summary = String(p.summary || p.title || p.name || p.reason || p.conclusion || p.tool_name || p.text_delta || '').slice(0, 180)
-                return (
-                  <li key={`${ev.id}-${idx}`} data-event-kind={ev.kind} className="rounded-md border border-border p-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <code className="font-semibold">{ev.kind}</code>
-                      <span className="font-mono text-muted-foreground">{ev.payload?.task_id ? String(ev.payload.task_id) : ev.actor || 'system'}</span>
-                    </div>
-                    {summary ? <p className="mt-1 break-words text-muted-foreground">{summary}</p> : null}
-                  </li>
-                )
-              })}
-            </ul>
-          </CardContent>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-[13px] text-muted-foreground">
+            <p title={usage.input_tokens.toLocaleString() + ' input / ' + usage.output_tokens.toLocaleString() + ' output'}>
+              All-time tokens <strong className="ml-1 font-semibold tabular-nums text-foreground">{fmtNum(usage.input_tokens + usage.output_tokens)}</strong>
+            </p>
+            <p title={fmtCost(usage.cost_usd)}>Total cost <strong className="ml-1 font-semibold tabular-nums text-foreground">{usage.cost_usd == null ? '—' : '$' + usage.cost_usd.toFixed(2)}</strong></p>
+          </div>
         </Card>
-
-        <Card>
-          <CardHeader><CardTitle>Top findings</CardTitle><CardDescription>Verified findings needing attention</CardDescription></CardHeader>
-          <CardContent className="space-y-2">
-            {(d.top_findings || []).length === 0 ? (
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">No verified findings in this context yet. Findings appear once verified evidence is recorded.</p>
-                <Link to="/tasks" className="inline-block text-sm font-medium underline">Browse saved assessments</Link>
+        <SeverityChart counts={d.confirmed_findings} />
+        {all && !firstRun ? <RecentAssessments /> : <TopFindings items={d.top_findings || []} />}
+        <ActivityFeed items={feedItems} />
+        {all && !firstRun && <TopFindings items={d.top_findings || []} />}
+        {profiles.length > 0 && (
+          <Card className="self-start p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="panel-title">Model profiles</h2>
+              <Link className="panel-link" to="/settings/llm">Manage <ArrowRight size={15} /></Link>
+            </div>
+            {profiles.map((p) => (
+              <div className="flex flex-wrap items-center gap-2 border-t py-3 text-[13px]" key={p.id}>
+                <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
+                <span className="text-xs text-muted-foreground">Max {p.max_concurrent || 1} concurrent</span>
+                <StatusPill status={p.health || 'unknown'} />
               </div>
-            ) : (
-              d.top_findings.slice(0, 8).map((f, i) => (
-                <button key={String(f.id || i)} type="button" onClick={() => navigate(`/findings?expand=${String(f.id || '')}`)} className="flex w-full items-center justify-between gap-2 rounded-md border border-border p-2.5 text-left text-sm hover:bg-accent">
-                  <span className="truncate">{String(f.title || 'Finding')}</span>
-                  <SeverityBadge severity={String(f.severity || 'low')} />
-                </button>
-              ))
-            )}
-          </CardContent>
-        </Card>
+            ))}
+          </Card>
+        )}
       </div>
     </div>
   )

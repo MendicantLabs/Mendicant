@@ -28,9 +28,9 @@ this operator package).
 
 ## Frontend third-party components (`web/`)
 
-The M0 frontend scaffold in `web/` declares these runtime packages in
-`web/package-lock.json` (their full license texts ship inside each npm package
-and are not vendored into this repository's git tree):
+The frontend in `web/` records its dependencies in `web/package-lock.json`.
+Each npm package includes its license. The frontend uses the following
+components and assets.
 
 - `react` and `react-dom`: MIT License, Meta Platforms, Inc. and affiliates.
 - `@xyflow/react` (React Flow): MIT License, xyflow GmbH and contributors.
@@ -39,6 +39,9 @@ and are not vendored into this repository's git tree):
 - `class-variance-authority`: Apache License 2.0, Joe Bell and contributors.
 - `lucide-react` (Lucide icons): ISC License, Lucide contributors (and Feather
   icons, MIT License, where derived).
+- Geist and Geist Mono, distributed by Fontsource, are copyright 2024
+  The Geist Project Authors. The frontend includes the
+  [SIL Open Font License 1.1](web/public/geist-LICENSE.txt) with the fonts.
 - UI primitives under `web/src/components/ui/` follow shadcn/ui patterns
   (shadcn/ui, MIT License); they are original minimal components written for
   Mendicant, not copied from external reference projects.

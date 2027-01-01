@@ -420,7 +420,7 @@ function AssessmentDetail({taskId}:{taskId:string}) {
         {pendingForTask>0 && <Button size="sm" variant="outline" onClick={()=>setTab('approvals')}>{pendingForTask} pending</Button>}
       </nav>
       {(visitedChat || chatOpen) && <aside id="assessment-chat" aria-label="Assessment chat" hidden={!chatOpen}
-        className="fixed bottom-0 right-0 z-30 !mt-0 w-full max-w-[26rem] 2xl:max-w-[30rem] border-l border-border bg-background p-3 shadow-2xl top-14"
+        className="fixed bottom-0 right-0 z-30 !mt-0 w-full max-w-[26rem] 2xl:max-w-[30rem] border-l border-border bg-background p-3 shadow-2xl top-16"
         onKeyDown={e=>{if(e.key==='Escape' && !e.defaultPrevented && !e.currentTarget.querySelector('[role=dialog]')) toggleChat(false)}}>
         <div className="flex h-full min-h-0 flex-col gap-2">
           <header className="flex items-center justify-between gap-2">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, MessageSquare, PanelRightOpen, Pause, Play, RefreshCw, ShieldAlert, Square } from 'lucide-react'
+import { Activity, ChevronDown, MessageSquare, PanelRightOpen, Pause, Play, RefreshCw, ShieldAlert, Square } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiGet, apiSend } from '@/api/client'
 import { AssessmentGraphPanel } from '@/components/AssessmentGraphPanel'
@@ -82,19 +82,19 @@ function CompactConversationActivity({ agent, onInspect }: {
   return (
     <div className="border-b border-border bg-card px-3 py-2" aria-label={`Live activity in conversation with ${agent.display_name}`}>
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        <span className="flex shrink-0 items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 motion-safe:animate-pulse motion-reduce:animate-none" aria-hidden="true" />
+        <span className="flex shrink-0 items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-primary">
+          <span className="h-1.5 w-1.5 rounded-full bg-primary motion-safe:animate-pulse motion-reduce:animate-none" aria-hidden="true" />
           Live activity
         </span>
         {entries.length ? entries.map((entry) => (
           <button
             key={String(entry.id)}
             type="button"
-            className="flex min-h-11 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-background px-2 text-left text-[10px] hover:border-cyan-600 hover:text-cyan-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-cyan-200 sm:min-h-8"
+            className="flex min-h-11 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-border bg-background px-2 text-left text-[10px] hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
             onClick={() => onInspect(activityFromEntry(agent, entry))}
             aria-label={`Inspect live activity: ${entry.summary}`}
           >
-            <Activity className="h-3 w-3 shrink-0 text-cyan-600 dark:text-cyan-300" aria-hidden="true" />
+            <Activity className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
             <span className="max-w-56 truncate">{entry.summary}</span>
             {typeof entry.details?.exit_status === 'string' ? <StatusPill status={entry.details.exit_status} /> : null}
           </button>
@@ -271,12 +271,12 @@ export function OversightWorkspace({ taskId, taskName, className, secondaryConte
       className={cn('overflow-hidden rounded-lg border border-border bg-background text-foreground', className)}
       data-testid="oversight-workspace"
     >
-      <header className="border-b border-border bg-card px-3 py-3">
+      <header className="border-b border-border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-cyan-500" aria-hidden="true" />
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">{historical ? 'Historical oversight · read-only' : 'Live conversation · 5s sync'}</p>
+              <span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
+              <p className="eyebrow text-primary">{historical ? 'Historical oversight · read-only' : 'Live conversation · 5s sync'}</p>
               <StatusPill status={assessment.status} />
             </div>
             <h2 id="oversight-workspace-heading" className="mt-1 text-base font-semibold">{taskName || assessment.name}</h2>
@@ -318,10 +318,10 @@ export function OversightWorkspace({ taskId, taskName, className, secondaryConte
       </header>
 
       <div className="border-b border-border bg-card">
-        <details>
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-2 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="text-xs font-medium">Execution controls &amp; readiness</span>
-            <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Secondary panel</span>
+            <ChevronDown size={16} className="text-muted-foreground transition-transform group-open:rotate-180" />
           </summary>
           <div className="border-t border-border p-3">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Assessment execution controls">
@@ -353,8 +353,8 @@ export function OversightWorkspace({ taskId, taskName, className, secondaryConte
             ) : null}
           </div>
         </details>
-        <details className="border-t border-border">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details className="group border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-2 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="text-xs font-medium">Pending approvals</span>
             <Badge variant={pendingApprovals.length ? 'high' : 'outline'}>{pendingApprovals.length}</Badge>
           </summary>
@@ -384,10 +384,10 @@ export function OversightWorkspace({ taskId, taskName, className, secondaryConte
           </div>
         </details>
         {secondaryContent ? (
-          <details className="border-t border-border" data-testid="live-secondary-panels">
-            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <details className="group border-t border-border" data-testid="live-secondary-panels">
+            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-2 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="text-xs font-medium">Service health, budgets, workers &amp; sandbox</span>
-              <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Secondary panel</span>
+              <ChevronDown size={16} className="text-muted-foreground transition-transform group-open:rotate-180" />
             </summary>
             <div className="border-t border-border p-3">{secondaryContent}</div>
           </details>
@@ -458,7 +458,7 @@ export function OversightWorkspace({ taskId, taskName, className, secondaryConte
                 setActivityWidth((current) => Math.min(MAX_ACTIVITY_WIDTH, Math.max(MIN_ACTIVITY_WIDTH, current + delta)))
               }}
             >
-              <span className="mx-auto block h-full w-px bg-border hover:bg-cyan-500" aria-hidden="true" />
+              <span className="mx-auto block h-full w-px bg-border hover:bg-primary" aria-hidden="true" />
             </button>
             <div className="h-[clamp(34rem,calc(100dvh-18rem),64rem)] w-full xl:w-[var(--live-activity-width)]">
               {inspectedActivity ? (

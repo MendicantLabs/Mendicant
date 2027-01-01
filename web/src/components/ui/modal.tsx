@@ -32,7 +32,7 @@ export function Modal({
         ) || [],
       )
     const target = panel?.querySelector<HTMLElement>('[data-autofocus]') || focusables()[0] || panel
-    window.setTimeout(() => target?.focus(), 0)
+    const focusTimer = window.setTimeout(() => target?.focus(), 0)
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !persistent) {
@@ -59,6 +59,7 @@ export function Modal({
     }
     document.addEventListener('keydown', onKey)
     return () => {
+      window.clearTimeout(focusTimer)
       document.removeEventListener('keydown', onKey)
       prev?.focus?.()
     }
@@ -67,7 +68,7 @@ export function Modal({
   if (!open) return null
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 !m-0 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (!persistent && e.target === e.currentTarget) onClose()
       }}
@@ -78,14 +79,14 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-lg border border-border bg-card p-5 text-card-foreground shadow-xl focus:outline-none ${
+        className={`max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-lg border border-border bg-card p-5 text-card-foreground shadow-2xl focus:outline-none ${
           wide ? 'max-w-3xl' : 'max-w-lg'
         }`}
       >
-        <div className="mb-4 flex items-start justify-between gap-4 border-b border-border pb-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
+        <div className="mb-4 flex items-center justify-between gap-4 border-b border-border pb-3">
+          <h2 className="min-w-0 break-words text-lg font-semibold tracking-tight">{title}</h2>
           {!persistent ? (
-            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close dialog">
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close dialog">
               <X className="h-4 w-4" aria-hidden="true" />
             </Button>
           ) : null}

@@ -52,8 +52,8 @@ export function ToolExecutionsPage() {
 
   return (
     <div className="space-y-4" data-testid="tool-executions-page">
-      <PageHeader title="Tool executions" subtitle="Immutable audit log of tool invocations, policy blocks, and captured output" />
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
+      <PageHeader title="Tool executions" subtitle="Review the audit log for tool calls, policy blocks, and recorded output." />
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 [&>input]:w-full [&>select]:w-full sm:[&>input]:w-auto sm:[&>select]:w-auto sm:[&>select]:text-[13px]">
         <label htmlFor="te-name" className="sr-only">Filter by tool name</label>
         <Input id="te-name" className="h-9 w-48" placeholder="Tool name" value={toolName} onChange={(e) => setToolName(e.target.value)} />
         <label htmlFor="te-exit" className="sr-only">Filter by exit status</label>
@@ -83,16 +83,16 @@ export function ToolExecutionsPage() {
       {listQ.data && listQ.data.items.length === 0 ? <EmptyState title="No tool executions match filters" /> : null}
 
       {listQ.data && listQ.data.items.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">Tool</th><th className="px-3 py-2">Exit status</th><th className="px-3 py-2">Target summary</th><th className="px-3 py-2">Duration</th><th className="px-3 py-2">Created</th></tr>
+        <div className="max-h-[65dvh] overflow-auto rounded-lg border bg-card">
+          <table className="record-table">
+            <thead>
+              <tr><th>Tool</th><th>Exit status</th><th>Target summary</th><th>Duration</th><th>Created</th></tr>
             </thead>
             <tbody>
               {listQ.data.items.map((t) => (
                 <tr key={t.id} onClick={() => openDetail(t.id)} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent/40" data-testid={`tool-exec-row-${t.id}`}>
-                  <td className="px-3 py-2 font-mono text-xs font-medium">{t.tool_name}</td>
-                  <td className="px-3 py-2 text-xs">
+                  <td data-label="Tool" className="font-mono text-xs font-medium"><button type="button" onClick={(e) => { e.stopPropagation(); openDetail(t.id) }}>{t.tool_name}</button></td>
+                  <td data-label="Exit status" className="text-xs">
                     {t.record_kind === 'retrieval' ? (
                       <div className="space-y-1">
                         <StatusPill status={t.retrieval_status || t.exit_status} />
@@ -102,9 +102,9 @@ export function ToolExecutionsPage() {
                     ) : <StatusPill status={t.exit_status} />}
                     {t.blocked_by_scope ? <span className="ml-2 rounded bg-red-700 px-2 py-0.5 text-[11px] font-bold text-white">BLOCKED BY SCOPE</span> : null}
                   </td>
-                  <td className="max-w-md truncate px-3 py-2 font-mono text-xs">{t.target_summary || t.args_display || '-'}</td>
-                  <td className="px-3 py-2 text-xs">{Math.round(t.duration_ms || 0)} ms</td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{fmtTime(t.created_at)}</td>
+                  <td data-label="Target summary" data-wide className="max-w-md lg:truncate  font-mono text-xs">{t.target_summary || t.args_display || '-'}</td>
+                  <td data-label="Duration" className="text-xs">{Math.round(t.duration_ms || 0)} ms</td>
+                  <td data-label="Created" data-wide className="text-xs text-muted-foreground">{fmtTime(t.created_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -186,8 +186,8 @@ export function LlmRecordingsPage() {
 
   return (
     <div className="space-y-4" data-testid="llm-recordings-page">
-      <PageHeader title="LLM recordings" subtitle="Token, latency, cost, and full prompt/tool conversation inspector" />
-      <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-card p-3">
+      <PageHeader title="LLM recordings" subtitle="Inspect recorded conversations, token usage, latency, and cost." />
+      <div className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-3 [&>input]:w-full [&>select]:w-full">
         <label htmlFor="lc-role" className="sr-only">Filter by role</label>
         <Input id="lc-role" className="h-9 w-40" placeholder="Role e.g. planner" value={role} onChange={(e) => setRole(e.target.value)} />
         <label htmlFor="lc-status" className="sr-only">Filter by call status</label>
@@ -205,21 +205,21 @@ export function LlmRecordingsPage() {
       {listQ.data && listQ.data.items.length === 0 ? <EmptyState title="No LLM call recordings yet" description="Run a chat turn, task, or retest to record model calls." /> : null}
 
       {listQ.data && listQ.data.items.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-muted/50 text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">Created</th><th className="px-3 py-2">Role</th><th className="px-3 py-2">Model</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Tokens (in/out/cache)</th><th className="px-3 py-2">Cost</th><th className="px-3 py-2">Latency</th></tr>
+        <div className="max-h-[65dvh] overflow-auto rounded-lg border bg-card">
+          <table className="record-table">
+            <thead>
+              <tr><th>Created</th><th>Role</th><th>Model</th><th>Status</th><th>Tokens (in/out/cache)</th><th>Cost</th><th>Latency</th></tr>
             </thead>
             <tbody>
               {listQ.data.items.map((c) => (
                 <tr key={c.id} onClick={() => setSelectedId(c.id)} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent/40">
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{fmtTime(c.created_at)}</td>
-                  <td className="px-3 py-2"><span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium">{c.role}</span></td>
-                  <td className="px-3 py-2 font-mono text-xs">{c.model || '-'}</td>
-                  <td className="px-3 py-2"><StatusPill status={c.status} /></td>
-                  <td className="px-3 py-2 font-mono text-xs">{fmtNum(c.input_tokens)}/{fmtNum(c.output_tokens)}/{fmtNum(c.cache_read_tokens)}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{c.cost_usd !== null && c.cost_usd !== undefined ? `$${c.cost_usd.toFixed(4)}` : '-'}</td>
-                  <td className="px-3 py-2 text-xs">{c.latency_ms ? `${c.latency_ms} ms` : '-'}</td>
+                  <td data-label="Created" data-wide className="text-xs text-muted-foreground">{fmtTime(c.created_at)}</td>
+                  <td data-label="Role"><span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium">{c.role}</span></td>
+                  <td data-label="Model" className="font-mono text-xs"><button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(c.id) }}>{c.model || '-'}</button></td>
+                  <td data-label="Status"><StatusPill status={c.status} /></td>
+                  <td data-label="Tokens (in/out/cache)" data-wide className="font-mono text-xs">{fmtNum(c.input_tokens)}/{fmtNum(c.output_tokens)}/{fmtNum(c.cache_read_tokens)}</td>
+                  <td data-label="Cost" className="font-mono text-xs">{c.cost_usd !== null && c.cost_usd !== undefined ? `$${c.cost_usd.toFixed(4)}` : '-'}</td>
+                  <td data-label="Latency" className="text-xs">{c.latency_ms ? `${c.latency_ms} ms` : '-'}</td>
                 </tr>
               ))}
             </tbody>
