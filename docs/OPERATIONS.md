@@ -216,7 +216,7 @@ own `0755` dir so container UID `10001` can read it, and restarts/waits `/api/re
 3. Confirm exit 0 and JSON `"integrity": "ok"`.
 4. Optional: start a temporary `mendicant serve --db <scratch>/mendicant.db --port <free>` and check `/api/ready` and `/api/tasks` before stopping it.
 
-## 5. Upgrades and rollback (Section 14 rules)
+## 5. Upgrades and rollback
 
 - **Forward-only startup migrations.** Alembic upgrades run to head (`0010_execution_readiness`
   for `0.2.0a1`); application never auto-downgrades on boot. The compatibility chain includes
@@ -224,8 +224,7 @@ own `0755` dir so container UID `10001` can read it, and restarts/waits `/api/re
   (worker incarnation and retest participant metadata plus durable directives), and
   `0010_execution_readiness` (timeout, diagnostic, and source provenance). Existing
   `main_agent` chat rows keep null participant fields and legacy retest links are preserved.
-  The complete migration/compatibility test summary and changed-file inventory are recorded
-  in [`docs/mendicant/compatibility-m6.md`](mendicant/compatibility-m6.md).
+  Startup takes an online SQLite backup before applying pending migrations.
 - **Automatic pre-migration snapshot** (`mendicant/db/migrate.py`): when an
   existing versioned DB has pending Alembic steps, migration checks:
   - current revision is NOT already at all target heads,
@@ -235,7 +234,7 @@ own `0755` dir so container UID `10001` can read it, and restarts/waits `/api/re
   - online SQLite backup snapshot written under DB backups area before upgrade.
 - Recommended manual pre-upgrade sequence anyway:
   1. `./backup.sh` or online `POST /api/system/backup` (snapshot tasks quiet).
-  2. Record current commit/image tag (`RELEASE_INFO.json` `commit_sha`, image digest).
+  2. Record current image tag and image digest (`docker compose images app`).
   3. Pull/unpack new package and run Compose build (`docker compose build app` or `./install.sh`); start stack; confirm `GET /api/ready` returns ready and Alembic revision is head (`alembic current`).
   4. Smoke check: login, `/api/tasks` list loads, open GUI dashboard, run one backup.
 - **Rollback procedure** (never rely on Alembic downgrade for production):

@@ -55,9 +55,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/IceCubeSandwich/Mendicant"
-Repository = "https://github.com/IceCubeSandwich/Mendicant"
-Issues = "https://github.com/IceCubeSandwich/Mendicant/issues"
+Homepage = "https://github.com/MendicantLabs/Mendicant"
+Repository = "https://github.com/MendicantLabs/Mendicant"
+Issues = "https://github.com/MendicantLabs/Mendicant/issues"
 
 [project.scripts]
 mendicant = "mendicant.__main__:main"

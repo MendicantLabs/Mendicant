@@ -63,14 +63,11 @@ Trust boundaries:
 - **Audit log:** append-oriented `audit_log` table written via `write_audit`
   (redacted `diff_json`, actor, target type/id, remote IP, correlation ID) in
   direct handlers, helpers, or service transactions, or direct `AuditLog` writes
-  in engine managers. M4 review (`docs/AUDIT_COVERAGE.md`) verified all 86
-  mutating HTTP routes: 77 have verified audit coverage (62 direct handler, 2
-  local helper, 13 service transaction), 1 is high-volume internal traffic
-  ingestion (`/internal/traffic/ingest`, where flow records and attribution
-  anomalies themselves persist in `traffic_interactions`), and 8 are
-  non-persisting probes or in-memory reloads individually documented (outbound
-  LLM/MCP connection tests are among those probes, so operators wanting strict
-  egress accounting should review proxy/provider logs for test probes too).
+  in engine managers. Mutating routes are audited, explicitly exempt (such as
+  high-volume internal traffic ingestion at `/internal/traffic/ingest`, where
+  flow records themselves persist in `traffic_interactions`), or non-persisting
+  probes/reloads. Outbound LLM/MCP connection tests are probes, so operators
+  wanting strict egress accounting should also review proxy/provider logs.
 - **Operator overrides and exports leave traces:** manual retest dispositions
   write `finding.retest_disposition` with reason; unredacted report exports or
   downloads write `report.export_unredacted` / `report.download_unredacted`.
@@ -138,19 +135,15 @@ than claiming isolation that `bridge_egress` does not provide:
 
 - Single admin user model in v1 (`AdminUser`); multi-tenant RBAC is a non-goal.
 - Pattern-based secret redaction is best-effort defense-in-depth, not a DLP guarantee.
-- Dev audit-tree advisories in `lighthouse@12.8.2` CLI transitive dependencies
-  (20 moderate, 10 high at M3 review time) are isolated to a devDependency used
-  only by local a11y gates and never ship in the SPA bundle or app runtime.
-  `npm audit --omit=dev` is 0 vulnerabilities and enforced in `ci_local.sh`.
-- Python `pip-audit` at M4 review time reported one advisory,
-  `CVE-2026-137940` in `pillow==13.0.0` (`ImageMath` divide/modulo SIGFPE on
-  crafted mode-I TIFF, no upstream fixed version at review time). Repo source
-  never calls `PIL.ImageMath`; Pillow is used through PDF/image dependencies.
-  This is documented in `docs/mendicant/pip-audit-ignore.json` with a review-by
-  date (`2027-01-31`) and fails CI if unreviewed advisories appear.
-- `svglib` (`LGPL-3.0-or-later`, transitive via `xhtml2pdf`) is present in the
-  Python runtime closure under the reviewed M0 supply-chain allowlist (unmodified
-  library with shipped license text; see `docs/CLEAN_ROOM.md`).
-- Sandbox network and proxy enforcement has been verified on real Docker on M2
-  R4; M3+ unmodified-package L4 must be confirmed on the release verification run
-  before claiming v1 containment sign-off (see PRD 16.4 and 16.5).
+- Production npm dependencies are reviewed with `npm audit --omit=dev`; at
+  release build time it reported 0 production vulnerabilities.
+- Python dependencies are pinned with SHA-256 hashes in `requirements.lock`.
+  A known `pillow` advisory (`CVE-2026-137940` in `ImageMath` TIFF handling) is
+  tracked upstream; Mendicant source never imports or calls `PIL.ImageMath`,
+  and Pillow is reached only through PDF/image rendering dependencies.
+- `svglib` (`LGPL-3.0-or-later`, transitive via `xhtml2pdf`) is consumed as an
+  unmodified library with its license text preserved (see
+  `THIRD_PARTY_NOTICES.md`).
+- Verify sandbox network and proxy containment on your own Docker host before
+  relying on it for an engagement (`docker compose` deployment is the
+  supported production mode).

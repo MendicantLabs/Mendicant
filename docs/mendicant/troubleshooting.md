@@ -46,14 +46,12 @@ Inspect `/api/tasks/{task_id}`, `/api/tasks/{task_id}/oversight`, and browser ne
 
 Retrieval status and source execution outcome are separate. Check `retrieval_status` alongside `source_exit_status`, `source_exit_code`, `source_timed_out`, and `source_blocked_by_scope` in the inspector, activity feed, chat summary, or telemetry detail. A `read_artifact` success means the original bytes were read and does not turn an earlier error, timeout, blocked, rejected, or interrupted execution into success.
 
-## Test suite fails or skips
+## Browser GUI returns JSON instead of the SPA on a host install
 
-Release and CI gates allow zero skipped tests. Do not use environment flags to bypass PTY, Docker, proxy, or browser tests. Install the locked development dependencies, `mitmproxy`, and the required Playwright browsers on an equipped host, then run:
-```sh
-MENDICANT_PYTHON=/path/to/python sh scripts/ci_local.sh
-```
-
-The fast tier does not include real-Docker L4, the full L6 browser matrix, or Lighthouse. On a Docker-capable host run `scripts/ci_local.sh --full` for the combined release tier. Report unavailable external tiers as NOT RUN, never as passed.
+The Python wheel does not bundle the built frontend. Build it once with
+`(cd web && npm ci && npm run build)` and start `mendicant serve` from the
+checkout root or set `MENDICANT_WEB_DIST=/path/to/web/dist`. In Docker Compose
+this is built automatically into `/opt/mendicant/web/dist`.
 
 ## Diagnosing a redacted support bundle
 

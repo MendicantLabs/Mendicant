@@ -1,23 +1,18 @@
-# Known limitations (M0 + M1 + M2 code / pre-1.0)
+# Known limitations
 
-Consolidated from the phase documents, M0/M1 execution records, and the M2
-execution record (PRD Sections 16.1, 16.2, 16.3). Passing tests do not establish
-production readiness or universal security.
+Mendicant `0.2.0a1` is pre-1.0 software. Passing automated tests do not
+establish production readiness or universal security.
 
 ## Release status
 
-- **Current status (M6 compatibility build, pre-1.0):** Mendicant includes the
-  React GUI, save-only creation, central Live participant workspace, incarnation-aware
-  worker directives, execution readiness, provenance-aware retrieval, and integrated
-  graph evidence. It serves 153 OpenAPI paths at the current snapshot and uses Alembic
-  head `0010_execution_readiness`. Earlier M1-M4 test and L4 counts are historical
-  records in PRD Section 16, not counts for the current M6 suite.
-- **Real-Docker L4 must be run on your Docker host for new packages.** L4 now has
-  12 tests in `tests_l4/`: the original 10 containment/proxy/backup/crash tests plus
-  two sandbox image readiness and agent-schema checks. L4 was not executed in this
-  environment because Docker CLI and daemon are absent. Run `pytest tests_l4/ -v`,
-  `scripts/ci_local.sh --with-docker`, or `scripts/ci_local.sh --full` on a Docker host
-  for the current package and record that result separately from earlier M2/M4 passes.
+- **Current scope:** Mendicant includes the React GUI, save-only creation,
+  central Live participant workspace, worker directives, execution readiness,
+  provenance-aware retrieval, and graph evidence. It serves 153 OpenAPI paths
+  and uses Alembic head `0010_execution_readiness`.
+- **Verify Docker sandbox containment on your deployment host.** Per-task
+  sandboxes, proxy MITM, and non-root/read-only enforcement depend on your
+  Docker Engine and Compose versions. Run a fixture or lab engagement first
+  after deploying on a new host before assessing authorized targets.
 - **API and schema are still evolving.** Endpoints, configuration format,
   and schema may change without a deprecation window between pre-1.0
   releases.
@@ -103,17 +98,13 @@ production readiness or universal security.
   Validated locally on Linux x86_64 with Python 3.12.12 and 3.13.18 (M1: 327
   passed, 0 skipped on each) and SQLite WAL; macOS is supported in metadata
   but not observed in this local validation run.
-- **GitHub workflows were not executed on GitHub in this environment.**
-  `ci.yml` and `release.yml` are mirrored by a local runner
-  (`scripts/ci_local.sh`), which remains the local verification reference.
-- **Lockfiles reflect the compiling platform and index.** `requirements.lock`
-  and `requirements-dev.lock` contain SHA256 hashes generated with `uv pip
-  compile` for Python 3.12. Cross-platform wheels are listed where available,
-  but new transitive versions require regenerating locks and re-running
-  supply-chain review.
-- **svglib (LGPL-3.0-or-later)** ships transitively via xhtml2pdf;
-  reviewed and accepted with attribution (see [supply-chain.md](supply-chain.md)).
-  Replacement with a permissive renderer is a follow-up.
+- **Hash-locked runtime installs are Python 3.12/Linux oriented.**
+  `requirements.lock` contains SHA-256 hashes for Python 3.12 wheels. On other
+  platforms or Python versions, cross-platform wheels may differ. Docker
+  builds use the pinned Linux base images and lockfile directly.
+- **svglib (LGPL-3.0-or-later)** ships transitively via `xhtml2pdf` as an
+  unmodified library with its license text included (see
+  `THIRD_PARTY_NOTICES.md`).
 
 ## Operational
 
@@ -126,12 +117,10 @@ production readiness or universal security.
 - **Host metrics are optional** (psutil); when unavailable diagnostic bundles
   report `available: false` rather than estimating.
 
-## Skipped checks
+## Verification scope in this operator package
 
-Zero test skips are permitted: CI (`scripts/ci_local.sh`) fails on any
-skipped test. Non-Docker L5 Scenario B/C, `/api/system/restore`, and M3 Wave 1 suites now
-run inside the default zero-skip `tests/` run. Docker-gated L4 runs under
-`tests_l4/` (or inside `scripts/ci_local.sh --with-docker` / `--full`) where a
-Docker daemon is required; L6 Playwright and Lighthouse run in the M3 `--full`
-CI tier. If a Docker tier cannot run because Docker is unavailable, the CI
-script exits non-zero rather than reporting skipped checks as green.
+This source tree ships runtime code, installers, and operator documentation,
+not the development test suites. Automated tests and CI checks run upstream
+in the full contributor repository. Operators can verify a deployment
+locally via `GET /api/ready`, `mendicant admin status --json`, and
+`./backup.sh`.

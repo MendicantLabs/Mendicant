@@ -75,26 +75,11 @@ docker compose up -d --build --no-deps app
 
 Migration `0007_oversight_workspace` creates the oversight conversation and message tables and their isolation indexes. The current Alembic head is `0010_execution_readiness`: `0008_draft_start_boundary` clears only draft creation timestamps and makes `started_at` nullable, `0009_participant_routing` adds process-incarnation identity, participant metadata, and durable worker directives with runtime and retest backfills, and `0010_execution_readiness` adds timeout, diagnostics, retrieval, and source-execution provenance. Generic pre-existing chat sessions keep null participant fields and continue to route as `main_agent`; legacy retest sessions receive explicit retester metadata and remain read-only. Migration `0001_sqlite_baseline` remains frozen. Startup verifies integrity and free space and writes an online SQLite backup before applying pending migrations. Production rollback restores the pre-migration snapshot rather than relying on Alembic downgrade.
 
-To verify the included Python distributions:
+## Operator smoke check
 
-```sh
-(cd dist && sha256sum -c SHA256SUMS.txt)
-```
-
-## Development checks
-
-```sh
-python3 -m pytest tests/test_oversight_workspace.py tests/test_worker_directives.py tests/test_review_chat.py -q
-python3 scripts/export_openapi.py
-cd web
-npm ci
-npm run codegen
-npm run typecheck
-npm test
-npm run lint
-npm run build
-npx playwright install chromium
-npm run test:e2e -- tests/e2e/oversight.spec.ts --project=chromium
-```
-
-Provider connectivity and real agent execution still require a configured local deployment. Browser and unit tests use deterministic fixtures and do not contact target systems.
+After `./install.sh` or an upgrade rebuild, open Live with an assessment
+selected, switch between participants, reload the browser, and confirm the
+selected participant and persisted history survive. Confirm creating or
+opening a conversation leaves task execution state unchanged until you press
+**Start**. Check `mendicant admin status --json` or `GET /api/ready` for
+service health.

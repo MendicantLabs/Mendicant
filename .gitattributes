@@ -1,4 +1,0 @@
-*.sh text eol=lf
-*.png binary
-*.webp binary
-*.whl binary

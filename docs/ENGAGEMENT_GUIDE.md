@@ -1,8 +1,8 @@
-# Real Assessment Checklist and Operator Guide (M4)
+# Real Assessment Checklist and Operator Guide
 
 This is a practical operator workflow for running an authorized assessment with
-Mendicant M3/M4 (`0.2.0a1`). It assumes the Docker Compose deployment (recommended)
-with per-task Docker sandboxes. Never test systems you own or are not explicitly
+Mendicant (`0.2.0a1`). It assumes the Docker Compose deployment (recommended)
+with per-task Docker sandboxes. Only test systems you own or are explicitly
 authorized to assess. Read `docs/SECURITY.md` for containment limits first.
 
 ## 1. Before touching a target

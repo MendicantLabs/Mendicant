@@ -1,158 +1,159 @@
 # Setup
 
-> **Historical pre-M0 document.** Parts of this page still describe the retired pre-M0 PostgreSQL/Textual baseline and are kept for history. Current M2 reality is **SQLite WAL only** (`mendicant serve` or Docker Compose on SQLite at `/data/mendicant.db`); see [README.md](../../README.md) and [M2 local testing runbook](m2-local-testing.md).
+Mendicant `0.2.0a1` stores all runtime state in a single **SQLite** database
+in WAL mode. No external database server is required.
 
-## Supported platforms
+> Only run Mendicant against systems you own or are explicitly authorized to
+> test. Read [Authorization](authorization.md) and the
+> [Threat model and boundaries](../SECURITY.md) first.
 
-- Linux or macOS. M0 is a headless API server and no PTY terminal UI is
-  required.
-- Python 3.12 through 3.13 (validated locally on Python 3.12).
-- SQLite 3.35+ with FTS5 (bundled in standard CPython builds on Linux, macOS, and Windows). No external database server is needed.
+## Prerequisites (Docker Compose, recommended)
 
-## Install
+- Linux host with Docker Engine 24+ and Docker Compose v2
+  (`docker compose version`). HTTPS mode needs Docker Compose **2.24.4+**.
+- Permission to run Docker (`docker info` succeeds for your user or via sudo).
+- Outbound internet access during image builds for base images, Python/npm
+  packages, and pinned tools (`nuclei`, `httpx`, `asnmap`, Censys).
 
-Requires Python 3.12 or newer. Recommended: **pipx** (isolated environment, `mendicant` shim in `~/.local/bin`):
+## HTTP install with `install.sh`
 
+```bash
+./install.sh
 ```
-pipx install .                                   # from an unpacked checkout
-# or from a prebuilt wheel:
-pipx install mendicant-0.2.0a1-py3-none-any.whl
-pipx ensurepath
+
+The installer:
+
+1. Generates `.env` at mode `0600` with random `MENDICANT_SECRET_KEY`,
+   `MENDICANT_INTERNAL_TOKEN`, and `MENDICANT_SANDBOX_TOKEN` if `.env` does not
+   exist. Keeps an existing `.env` unless `--reconfigure-env` is passed.
+2. Builds `mendicant/sandbox` with `docker/Dockerfile.sandbox`, then builds
+   the `app`, `proxy`, and `sandbox-manager` Compose images.
+3. Runs `docker compose up -d` and waits for `/api/ready` (up to 600 seconds).
+4. Prints the one-time setup token. It also remains in `/data/setup_token.txt`
+   inside the `app` container until setup completes.
+
+Open `http://127.0.0.1:8787/setup` and create the admin account. Once an admin
+exists, the token file is deleted.
+
+Useful options (`./install.sh --help`):
+
+```bash
+./install.sh --bind-host 192.168.1.50 --public-origin http://192.168.1.50:8787
+./install.sh --port 9000 --tag 0.2.0a1
+./install.sh --skip-build
 ```
 
-Or run `./install-pipx.sh` from the unpacked checkout to install via pipx
-and print the verification steps. Unpacked zips do not need `.git` for
-`pipx install .`. To reinstall from a newer wheel, use `pipx install --force
-<wheel>`.
+Backup `.env` securely. `MENDICANT_SECRET_KEY` encrypts stored LLM/MCP secrets
+and must stay unchanged across restarts and upgrades. Avoid
+`--reconfigure-env` on an existing install because it regenerates that key.
 
-Reproducible hash-locked install into a fresh Python 3.12 venv:
+## HTTPS install with `install-https.sh`
 
+```bash
+# Auto-detect host IPv4 and use Caddy internal CA (LAN/lab use):
+./install-https.sh
+
+# Public domain with public ACME certificate:
+./install-https.sh --domain mendicant.example.com --mode public --bind-host 0.0.0.0
+
+# Specific IP with Caddy internal CA:
+./install-https.sh --domain 192.168.1.50 --mode internal --bind-host 0.0.0.0
 ```
+
+`install-https.sh` uses `scripts/prepare_https.py` to render a Caddyfile and
+HTTPS environment values under `.mendicant-https/`. It requires Compose
+2.24.4+ so the direct `app` host port can be removed with `!reset`. Caddy
+listens on ports 80 and 443 by default. Full certificate and firewall details
+are in [HTTPS reverse proxy](https-reverse-proxy.md).
+
+## Host Python install (pipx or pip)
+
+For host API/fixture development without the Compose sandbox stack. See the
+[README host install section](../../README.md#host-python-install-pipx-or-pip-api-fixture-or-dev-use)
+for sandbox and `web/dist` caveats.
+
+Hash-locked venv install:
+
+```bash
 python3.12 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.lock
 .venv/bin/pip install --no-deps .
 ```
 
-For development, `pip install -e ".[dev]"` works as well (or use
-`requirements-dev.lock` for hash-locked dev dependencies). All of these install
-both the `mendicant` console entry point and the `mendicant` Python package
-(`import mendicant`, `python -m mendicant`).
+Or use `./install-pipx.sh` (requires `pipx`; installs via pip's normal
+resolver from `pyproject.toml`).
 
-## Startup commands (M0)
+Build the browser console once from this directory:
 
-The Textual operator console and `--legacy` companion chat were removed in
-`0.2.0a1`. `mendicant` now starts the FastAPI server:
-
-```
-mendicant serve --help
-mendicant serve                      # default: http://127.0.0.1:8787
-mendicant                            # no subcommand defaults to serve
-mendicant serve --fixture            # fixture DB on 127.0.0.1:8787
+```bash
+(cd web && npm ci && npm run build)
+export MENDICANT_WEB_DIST="$PWD/web/dist"
 ```
 
-`mendicant serve` options:
+Run:
 
-- `--host`: bind address (default `MENDICANT_HOST` or `127.0.0.1`). Binding a
-  non-loopback address is refused unless `--allow-remote-bind` is also passed.
-- `--port`: port `1..65535` (default `MENDICANT_PORT` or `8787`).
-- `--db`: SQLite file path or `sqlite+aiosqlite://` URL (overrides
-  `MENDICANT_DATABASE_URL` and `MENDICANT_DB`).
-- `--fixture`: uses `MENDICANT_FIXTURE_DB` or `<default_data_dir>/fixture.db`
-  when `--db` is not given, labels fixture mode in logs and `/api/ready`, and
-  never starts legacy fleet or MCP processes.
-- `--log-level`: default `MENDICANT_LOG_LEVEL` or `INFO`.
-- `--allow-remote-bind`: explicit opt-in for non-loopback binds (prints a
-  security warning).
-
-Verify from any working directory once the server is running:
-
-```
-curl -s http://127.0.0.1:8787/api/health
-curl -s http://127.0.0.1:8787/api/ready
+```bash
+mendicant serve --db /path/to/mendicant.db
+# or default DB under ~/.local/share/mendicant:
+mendicant serve
 ```
 
-`/api/health` reports process liveness. `/api/ready` verifies real SQLite
-connectivity and Alembic migration state, and reports `setup_required` (True
-while no admin user is provisioned, or on schemas before `admin_users` exists).
-OpenAPI JSON is at `/api/openapi.json` and Swagger UI at `/api/docs`. The React
-browser GUI arrives in M3.
+Read the setup token from `setup_token.txt` in the database directory, open
+`/setup`, and create the admin password.
 
-Single-process rules at startup:
+### Reset a lost setup token before admin setup
 
-- `WEB_CONCURRENCY` and `UVICORN_WORKERS` must be unset or `1`, else startup
-  exits with code 2. Uvicorn always runs `workers=1`.
-- An exclusive non-blocking `flock` is taken on `<db_dir>/.mendicant.lock`
-  (mode `0600`) before migrations and held until shutdown. A second `serve`
-  against the same database directory exits with code 2.
+Works once the server has initialized the database schema:
 
-## Real engagement database (SQLite file)
+```bash
+# Compose:
+docker compose exec -T app mendicant admin reset-setup-token --db /data/mendicant.db --json
 
-Pass a SQLite file path (or a `sqlite+aiosqlite://` URL) with `--db` or
-`MENDICANT_DATABASE_URL` / `MENDICANT_DB`. Parent directories are created
-automatically, the file is created with `0600` permissions, and Alembic
-migrations run automatically at startup before Uvicorn binds:
-
-```
-mkdir -p ~/assessments
-mendicant serve --db ~/assessments/client-1.db
-mendicant admin check-migrations --db ~/assessments/client-1.db
-mendicant admin status --db ~/assessments/client-1.db --json
+# Host Python:
+mendicant admin reset-setup-token --db /path/to/mendicant.db --json
 ```
 
-`--db` must point to SQLite (paths or `sqlite://` / `sqlite+aiosqlite://` URLs).
-PostgreSQL DSNs are rejected with exit code 2.
+The new token is written to `setup_token.txt` in that database directory.
 
-## Administrative CLI
+## First-run configuration checklist
 
-```
+1. Log in and open **Settings** to configure LLM profiles (base URL, model,
+   API key). Test the connection and apply pool reload if prompted.
+2. Configure engagement scope (allowed CIDRs/domains, denied targets) before
+   starting an assessment.
+3. Create an assessment in the wizard: creation saves a draft only. Press
+   **Start** explicitly when ready.
+
+## Fixture mode
+
+```bash
 mendicant admin setup-fixture --json
-mendicant admin status --fixture --json
-mendicant --fixture admin check-migrations --json
-mendicant admin validate-config ./candidate.json
-mendicant admin export-diagnostics ./bundle.json
+mendicant serve --fixture
 ```
 
-## Legacy JSON files and API keys
+Runs against a separate fixture SQLite database with local fixtures and no
+fleet or MCP background processes. Default fixture path is
+`~/.local/share/mendicant/fixture.db` (`MENDICANT_FIXTURE_DB` overrides).
 
-Mendicant never reads or writes `credentials.json`, the JSON preference store
-(`settings.json`), or `sessions/*.json` at startup or during runs. API keys
-for models live in SQL `llm_profiles` (managed via SQL or environment
-profiles) with keys supplied through environment variables; they do not live
-in `~/.config/mendicant/credentials.json`. `ConfigManager` (`MENDICANT_CONFIG`, default `~/.config/mendicant/config.json`)
-is retained only for offline `mendicant admin validate-config` and config document
-helpers, using `api_key_env` (an environment variable NAME, never a raw key).
+## Upgrading an existing Compose deployment
 
-To archive old TUI JSON files manually, run the read-only exporter (stdlib
-only, never imported or run by the server):
+1. Pause active assessments and run `./backup.sh`.
+2. Preserve `.env` (especially `MENDICANT_SECRET_KEY`), Compose project name,
+   and Docker volumes.
+3. Update the source tree to the new version and run:
 
-```
-python3 scripts/export_legacy_json.py \
-  --config-dir ~/.config/mendicant \
-  --data-dir ~/.local/share/mendicant \
-  --out ~/mendicant-legacy-export
-```
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
 
-It writes redacted `archive.json`, always-redacted `archive.md`, and
-`manifest.json` with source SHA256 digests, leaving source files unchanged.
-`--include-secrets` includes secrets in JSON only (0600 files plus stderr
-warning); `archive.md` is always redacted. The exporter does not import data
-into SQL.
+4. Check `GET /api/ready` returns 200 and verify login, tasks, findings, and
+   evidence load. Startup backs up the SQLite database before applying
+   pending migrations. Restore from backup for rollback rather than running
+   Alembic downgrade.
 
-## Verifying the install
+## Legacy TUI JSON files
 
-```
-python3 -m pytest tests/ -q -ra
-```
-
-Expected: all tests pass with zero skips on SQLite WAL (including two-graph,
-packaging, real Uvicorn subprocess, and legacy exporter tests). A green suite
-is a milestone gate, not a production-readiness claim (see
-[known-limitations.md](known-limitations.md)).
-
-## SQLite operational notes
-
-- SQLite WAL mode allows concurrent readers (for example `mendicant admin
-  status --fixture`) alongside short server writes, but only one server
-  process may hold the database lock at a time.
-- Stop the server with Ctrl-C (SIGINT) or SIGTERM. Both shut down cleanly with
-  exit code 0 and release the lock file descriptor.
+Older TUI `credentials.json`, `settings.json`, and session files are never
+read by the server. Export a redacted archive manually with
+`python3 scripts/export_legacy_json.py` (flags shown via `--help`).
