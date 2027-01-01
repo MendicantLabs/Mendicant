@@ -65,6 +65,7 @@ class PolicyCenter:
         intent_id: str | None = None,
         *,
         chat: bool = False,
+        session_id: str | None = None,
     ) -> Any:
         from mendicant.tools.policy_gate import PolicyContext
 
@@ -78,4 +79,6 @@ class PolicyCenter:
             emergency_stop=self.emergency_stop,
             block_unreviewed_skills=self.block_unreviewed_skills,
             intent_id=intent_id,
+            # F-05: session-scoped trusted rules apply only to their session.
+            session_id=session_id,
         )

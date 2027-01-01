@@ -424,6 +424,13 @@ class ToolGate:
         intent_id = getattr(context, "intent_id", None)
         engagement_id = getattr(context, "engagement_id", None)
         args = dict(invocation.arguments or {})
+        # F-05: bind the chat session onto the policy context so session-scoped
+        # trusted rules (and approvals) apply only to this session. Callers
+        # build a fresh context per invoke, so mutating it here is safe; the
+        # suppress guard keeps non-PolicyContext callers working.
+        if session_id and not getattr(context, "session_id", None):
+            with contextlib.suppress(AttributeError, TypeError):
+                context.session_id = str(session_id)
         if invocation.parse_error:
             return ToolDispatchResult(content=f"Invalid JSON arguments: {invocation.parse_error}", is_error=True)
 
@@ -518,6 +525,9 @@ class ToolGate:
                     safety_class=getattr(decision, "safety_class", None),
                     policy_revision=getattr(context, "revision", None),
                     summary_of_risk=None,
+                    # F-05: carry the session so approve() can scope session_*
+                    # trusted rules to this chat session.
+                    session_id=session_id or getattr(context, "session_id", None),
                 )
             )
             approval_id = row.id

@@ -45,6 +45,32 @@ FORBIDDEN_UPSTREAM_HOSTS = frozenset(
 )
 RESERVED_PROXY_PORTS = frozenset({8791, 8792})
 
+# H-02: well-known sensitive / internal-service ports that must never be
+# reachable as a proxy upstream ON INTERNAL/RESERVED ADDRESSES (loopback,
+# link-local, control nets, multicast, unspecified, metadata). These are
+# classic control-plane / C2 / exfiltration channels.
+#
+# Scope note: the block is deliberately limited to internal/reserved address
+# classes. In-scope assessment targets on public or RFC1918 networks are NOT
+# restricted here -- blocking, e.g., SSH/SMB on a real target would break
+# legitimate assessments. The concern H-02 addresses is the proxy reaching its
+# own management/control-plane-adjacent services.
+SENSITIVE_INTERNAL_PORTS = frozenset(
+    {
+        22,     # SSH   -- management channel on internal addresses
+        53,     # DNS   -- tunneling/exfil, internal resolvers
+        135,    # MS RPC
+        137,    # NetBIOS name service
+        139,    # NetBIOS session service
+        445,    # SMB/CIFS
+        514,    # syslog
+        6667,   # IRC   -- classic C2/exfil channel
+        6668,   # IRC   (alternate)
+        6669,   # IRC   (alternate)
+        3389,   # RDP   -- management channel on internal addresses
+    }
+)
+
 _RESOLVER = ThreadPoolExecutor(max_workers=16, thread_name_prefix="mendicant-proxy-dns")
 
 
@@ -216,6 +242,19 @@ class ProxyUpstreamACL:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         return sorted({info[4][0].split("%")[0] for info in infos})
 
+    def _is_internal_or_reserved(self, addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+        """H-02: True for address classes treated as internal / control-plane.
+
+        Loopback, link-local, multicast, unspecified, cloud-metadata, and any
+        address inside a configured control net. Used to gate sensitive ports
+        so the proxy can never reach its own management-adjacent services.
+        """
+        if addr.is_loopback or addr.is_link_local or addr.is_multicast or addr.is_unspecified:
+            return True
+        if addr in METADATA_IPS:
+            return True
+        return any(addr.version == cnet.version and addr in cnet for cnet in self.control_nets)
+
     def _check_ip(self, ip_str: str, port: int, *, literal_host: str | None = None) -> AclDecision | None:
         try:
             addr = ipaddress.ip_address(ip_str)
@@ -231,6 +270,16 @@ class ProxyUpstreamACL:
         for cnet in self.control_nets:
             if addr.version == cnet.version and addr in cnet:
                 return AclDecision(False, "control_net_forbidden", "Control plane subnet is unreachable from proxies")
+        # H-02: internal/reserved addresses must never be reachable on
+        # well-known sensitive service ports. Metadata/link-local/control are
+        # already denied above for every port; this closes the loopback escape
+        # hatch (and any other internal class) against sensitive ports.
+        if self._is_internal_or_reserved(addr) and port in SENSITIVE_INTERNAL_PORTS:
+            return AclDecision(
+                False,
+                "sensitive_internal_port",
+                f"Sensitive internal port {port} is not reachable on internal/reserved addresses",
+            )
         if addr.is_loopback:
             # Explicit literal IP inside scope CIDR only, and never proxy control ports.
             if (

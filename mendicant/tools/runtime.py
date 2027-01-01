@@ -115,22 +115,62 @@ def _callable_accepts_kw(fn: Any, kw: str) -> bool:
     return False
 
 
-async def _check_argv_urls_scope(argv: list[str], scope_check: Callable | None) -> str | None:
+async def _check_argv_scope(argv: list[str], scope_check: Callable | None) -> str | None:
+    """F-01 execution-layer backstop for custom/Armory tool argv.
+
+    Checks EVERY target-like token in the final argv against ``scope_check`` --
+    http(s) URLs, IPv4/IPv6 literals (including hex/decimal encodings), CIDRs,
+    host:port pairs, and common-TLD bare domains -- not just URLs, so a custom
+    tool classified ``local_write`` cannot reach out-of-scope targets at the
+    execution layer. Reuses the gate's ``_token_to_targets`` extraction so the
+    two layers agree on what counts as a target; file-extension arguments
+    (results.txt, scan.json, ...) are not treated as domains. Same
+    ``scope_blocked`` failure mode as the URL-only check it replaces.
+    """
     if scope_check is None:
         return None
     import re as _re
 
+    from mendicant.tools.policy_gate import _token_to_targets
+
+    _IPV4_CIDR_RE = _re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}$")
+
+    def _looks_like_cidr(bare: str) -> bool:
+        if _IPV4_CIDR_RE.fullmatch(bare):
+            return True
+        # IPv6 CIDR: hex/colon charset, at least two colons, trailing /prefix.
+        return (
+            ":" in bare
+            and bare.count(":") >= 2
+            and _re.fullmatch(r"[0-9a-fA-F:/]+", bare)
+            and bare.rsplit("/", 1)[-1].isdigit()
+        )
+
+    async def _check(value: str) -> bool:
+        val = scope_check(value)
+        if inspect.isawaitable(val):
+            val = await val
+        return bool(val)
+
     for tok in argv[1:]:
+        bare = tok.strip().strip("'\"`(),;")
+        # 1) http(s) URLs embedded in, or constituting, the token.
         candidates = _re.findall(r"https?://[^\s'\"<>|\\`]+", tok)
         if not candidates and tok.startswith(("http://", "https://")):
             candidates = [tok]
         for u in candidates:
             u = u.rstrip("),.;]")
-            val = scope_check(u)
-            if inspect.isawaitable(val):
-                val = await val
-            if not val:
+            if not await _check(u):
                 return u
+        # 2) CIDR literals (scope.allows understands networks).
+        if _looks_like_cidr(bare):
+            if not await _check(bare):
+                return bare
+        # 3) Target-like tokens: IP literals (all encodings), host:port pairs,
+        #    and common-TLD bare domains.
+        for t in _token_to_targets(tok, allow_bare_domain=True, common_tld_only=True):
+            if not await _check(t):
+                return t
     return None
 
 
@@ -304,9 +344,10 @@ class RealToolRuntime:
         for row in custom_rows:
             from mendicant.tools.policy_gate import CATEGORY_POLICY_CLASS
 
-            scls = CATEGORY_POLICY_CLASS.get(str(row.category or "").strip().lower()) or (
-                "local_write" if row.category == "custom" else "active_recon"
-            )
+            # F-01: unmapped/unknown custom categories default to active_recon
+            # (fail-closed). Classifying custom tools as local_write let them
+            # skip the gate-level scope check on bare IPs/targets.
+            scls = CATEGORY_POLICY_CLASS.get(str(row.category or "").strip().lower()) or "active_recon"
             defs.append(
                 ToolDef(
                     name=f"custom__{row.name}",
@@ -327,12 +368,16 @@ class RealToolRuntime:
         else:
             selected_armory = list(TOOLS)
         for spec in selected_armory:
+            # F-07: always pass spec.id so the per-tool overrides
+            # (katana/tlsx/amass/dnsrecon/dnsenum/fierce -> active_recon)
+            # apply to the exposed tool definition, not just the category.
+            armory_sc = armory_safety_class(spec.category_id, tool_id=spec.id)
             defs.append(
                 ToolDef(
                     name=f"armory__{spec.id}",
                     description=f"{spec.description} Pass `argv` as a list of literal CLI arguments (no shell).",
                     category=spec.category_id,
-                    safety_class=armory_safety_class(spec.category_id),
+                    safety_class=armory_sc,
                     input_schema={
                         "type": "object",
                         "properties": {
@@ -342,7 +387,13 @@ class RealToolRuntime:
                             "timeout_s": {"type": "number"},
                         },
                     },
-                    low_impact=True,
+                    # F-07: Armory tools that actively touch targets
+                    # (active_recon/high_impact) are not low-impact, so recon
+                    # mode gates them through approval; genuine passive
+                    # third-party OSINT (subfinder, whois, ...) stays
+                    # low-impact. The always_ask_categories / active_recon
+                    # labels apply on top of this in every mode.
+                    low_impact=armory_sc == "passive",
                     trust="unreviewed",
                     target_fields=["target", "url", "host", "ip", "rhost"],
                 )
@@ -920,7 +971,10 @@ class RealToolRuntime:
         final_body = b""
         final_res_truncated = False
 
-        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as client:
+        # H-01: trust_env=False so ambient HTTP_PROXY/ALL_PROXY (or a hostile
+        # SSL_CERT_FILE/REQUESTS_CA_BUNDLE) cannot redirect or intercept the
+        # assessment HTTP tool's outbound traffic.
+        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout, trust_env=False) as client:
             for hop in range(6):
                 try:
                     validate_outbound_url(current_url, allow_private=True, allow_loopback=True, resolve_dns=False)
@@ -1176,10 +1230,10 @@ class RealToolRuntime:
         ws_root = self._ws_root(engagement_id)
         cwd = Path("/workspace") if is_sandbox else await self._executor_cwd(ws_root)
         timeout = timeout_s if timeout_s is not None else row.timeout_s
-        bad_url = await _check_argv_urls_scope(argv, scope_check)
-        if bad_url is not None:
+        bad_target = await _check_argv_scope(argv, scope_check)
+        if bad_target is not None:
             return ToolExecResult(
-                output="Blocked by scope: out-of-scope URL in custom tool argv",
+                output="Blocked by scope: out-of-scope target in custom tool argv",
                 exit_code=None,
                 exit_status="blocked",
                 metadata={"scope_blocked": True},
@@ -1247,10 +1301,10 @@ class RealToolRuntime:
         timeout = min(600.0, max(1.0, float(timeout_s if timeout_s is not None else args.get("timeout_s", 120.0) or 120.0)))
         ws_root = self._ws_root(engagement_id)
         cwd = Path("/workspace") if is_sandbox else await self._executor_cwd(ws_root)
-        bad_url = await _check_argv_urls_scope(argv, scope_check)
-        if bad_url is not None:
+        bad_target = await _check_argv_scope(argv, scope_check)
+        if bad_target is not None:
             return ToolExecResult(
-                output="Blocked by scope: out-of-scope URL in armory argv",
+                output="Blocked by scope: out-of-scope target in armory argv",
                 exit_code=None,
                 exit_status="blocked",
                 metadata={"scope_blocked": True},

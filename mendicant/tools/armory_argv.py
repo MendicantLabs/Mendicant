@@ -20,8 +20,27 @@ _CATEGORY_SAFETY = {
     "post-exploitation": "high_impact",
 }
 
+# F-07 per-tool safety overrides: Armory tools that actively touch targets/network
+# even though they are catalogued under the passive-looking ``osint-recon`` category
+# must be evaluated as active recon. Genuine third-party / public-dataset OSINT
+# tools (subfinder, shodan-cli, censys-cli, waybackurls, gau, whois, etc.) query
+# external indexes and stay passive; these six resolve/connect to the operator's
+# targets directly and are therefore reclassified.
+_TOOL_SAFETY_OVERRIDE = {
+    "katana": "active_recon",
+    "tlsx": "active_recon",
+    "amass": "active_recon",
+    "dnsrecon": "active_recon",
+    "dnsenum": "active_recon",
+    "fierce": "active_recon",
+}
 
-def armory_safety_class(category_id: str) -> str:
+
+def armory_safety_class(category_id: str, tool_id: str | None = None) -> str:
+    if tool_id is not None:
+        override = _TOOL_SAFETY_OVERRIDE.get(tool_id)
+        if override is not None:
+            return override
     return _CATEGORY_SAFETY.get(category_id, "active_recon")
 
 

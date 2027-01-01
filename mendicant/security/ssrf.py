@@ -8,6 +8,12 @@ from urllib.parse import urlsplit, urlunsplit
 
 _METADATA_V6 = ipaddress.ip_network("fd00:ec2::/32")
 
+# H-01: cloud-metadata hostnames that resolve to link-local metadata IPs.
+# Blocked at the hostname level even when DNS resolution is disabled
+# (resolve_dns=False), because the hostname itself identifies the metadata
+# service -- a DNS lookup would only confirm what the name already says.
+_FORBIDDEN_METADATA_HOSTNAMES = frozenset({"metadata.google.internal", "metadata.goog"})
+
 
 class UnsafeURLError(ValueError):
     """Raised when an outbound URL violates scheme or metadata rules."""
@@ -53,6 +59,9 @@ def validate_outbound_url(
     if not host:
         raise UnsafeURLError("URL must include a hostname")
     host_clean = host.rstrip(".").lower()
+    # H-01: block known cloud-metadata hostnames regardless of DNS resolution.
+    if host_clean in _FORBIDDEN_METADATA_HOSTNAMES:
+        raise UnsafeURLError(f"cloud metadata hostname is forbidden: {host_clean}")
     try:
         port = parts.port or (443 if scheme == "https" else 80)
     except ValueError as exc:

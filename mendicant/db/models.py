@@ -1560,7 +1560,12 @@ class SteeringAction(Base):
 
 
 class TrustedRule(Base):
-    """Per-engagement trusted tool or command-prefix approval rule."""
+    """Per-engagement trusted tool or command-prefix approval rule.
+
+    F-05: ``session_id`` scopes a rule to one chat session (empty string means
+    an explicit engagement-wide rule); ``expires_at`` is a bounded TTL backstop
+    so session rules cannot outlive their usefulness forever.
+    """
 
     __tablename__ = "trusted_rules"
 
@@ -1568,6 +1573,12 @@ class TrustedRule(Base):
     engagement_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("engagements.id", ondelete="CASCADE"), nullable=False
     )
+    #: F-05: "" = engagement-wide rule; otherwise the chat session id the rule
+    #: was granted in. Non-null with a "" default so the unique index below
+    #: deduplicates correctly (SQLite treats NULLs as distinct).
+    session_id: Mapped[str] = mapped_column(String(36), nullable=False, default="", server_default="")
+    #: F-05: bounded TTL backstop for session-scoped rules (NULL = no expiry).
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     tool_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     rule_type: Mapped[str] = mapped_column(String(24), nullable=False)
     rule_value: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -1583,6 +1594,7 @@ class TrustedRule(Base):
         Index(
             "uq_trusted_rules_scope_rule",
             "engagement_id",
+            "session_id",
             "rule_type",
             "rule_value",
             unique=True,

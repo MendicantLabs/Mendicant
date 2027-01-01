@@ -25,6 +25,7 @@ from sqlalchemy import select
 from mendicant.db.models import AppSetting, MCPServer
 from mendicant.db.tx import run_read_tx, run_write_tx
 from mendicant.security.crypto import decrypt_value, unpack_secret
+from mendicant.security.env import is_blocked_env_key
 from mendicant.security.redaction import redact_text
 from mendicant.security.ssrf import validate_outbound_url
 from mendicant.tools.defs import ToolDef, ToolExecResult, sanitize_json_schema
@@ -53,7 +54,10 @@ def sanitize_mcp_env(extra_env: dict | None = None) -> dict[str, str]:
         k = str(key)
         if not k or "=" in k or "\0" in k or "\0" in str(value):
             continue
-        if k.startswith("MENDICANT_") or k in ("LD_PRELOAD", "LD_LIBRARY_PATH"):
+        # H-05: shared blocklist predicate -- interpreter/loader injection
+        # vars (BASH_ENV, PYTHONPATH, NODE_OPTIONS, DYLD_*, LD_*) and app
+        # config (MENDICANT_*, DATABASE_URL). API keys are preserved.
+        if is_blocked_env_key(k):
             continue
         out[k] = str(value)
     return out

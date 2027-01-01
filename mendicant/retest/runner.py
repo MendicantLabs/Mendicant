@@ -507,7 +507,7 @@ class RetestManager:
 
                 res = await self.tool_gate.invoke(
                     invocation,
-                    context=policy_center.context_for(eid, None, chat=False),
+                    context=policy_center.context_for(eid, None, chat=False, session_id=session_id),
                     worker_id=worker_id,
                     session_id=session_id,
                     cancel_event=cancel_event,

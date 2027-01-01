@@ -49,6 +49,14 @@ router = APIRouter()
 BACKUP_FILENAME_RE = re.compile(r"^mendicant-backup-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{6}\.zip$")
 PROXY_OUTBOUND_AAD = "app_settings:proxy_outbound"
 
+# H-04: restore-side resource bounds. A crafted archive (or compression
+# bomb) must not be able to exhaust disk or memory before the manifest
+# hash/size checks run, so declared sizes are validated up front and the
+# actual extraction is capped.
+MAX_RESTORE_MEMBER_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB per member
+MAX_RESTORE_TOTAL_BYTES = 16 * 1024 * 1024 * 1024  # 16 GiB cumulative uncompressed
+MAX_CONTROL_FILE_BYTES = 16 * 1024 * 1024  # manifest.json / SHA256SUMS cap
+
 
 def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
@@ -577,6 +585,103 @@ def _safe_zip_member_name(name: str) -> bool:
     return name.startswith("artifacts/") and len(p.parts) >= 2
 
 
+def _read_zip_member_capped(zf: zipfile.ZipFile, member: str, limit: int) -> bytes:
+    """Read a zip member with a hard byte cap (H-04 hardening).
+
+    ``zf.read`` trusts the archive and will decompress unbounded data, so
+    control-file reads (manifest.json, SHA256SUMS) are streamed through a
+    cap instead of being loaded whole.
+    """
+    info = zf.getinfo(member)
+    if info.file_size > limit:
+        raise APIError(400, "invalid_backup_archive", f"Archive control file too large: {member}")
+    out = bytearray()
+    with zf.open(member, "r") as src:
+        while True:
+            chunk = src.read(64 * 1024)
+            if not chunk:
+                break
+            out.extend(chunk)
+            if len(out) > limit:
+                raise APIError(400, "invalid_backup_archive", f"Archive control file too large: {member}")
+    return bytes(out)
+
+
+def _validate_restore_plan(
+    zf: zipfile.ZipFile,
+    names: list[str],
+    files_map: dict[str, Any] | None,
+    backup_dir: Path,
+) -> list[tuple[str, int]]:
+    """H-04: validate every extractable member BEFORE anything is written.
+
+    The old restore streamed each member to disk and only then compared
+    manifest sizes/hashes, so a crafted archive with a huge declared
+    ``ZipInfo.file_size`` or a compression bomb could exhaust disk before
+    any validation ran. This helper enforces, per member:
+
+    - manifest.json declares a ``size_bytes``/``size`` that is a non-negative
+      int (report requirement: present for every extracted member),
+    - the zip central-directory size agrees with the manifest declaration,
+    - the member fits ``MAX_RESTORE_MEMBER_BYTES``,
+
+    then enforces the cumulative uncompressed bound and available disk space
+    (``shutil.disk_usage``) before the handler touches the filesystem.
+
+    Returns the extraction plan ``[(member, declared_size), ...]``.
+    """
+    plan: list[tuple[str, int]] = []
+    total_declared = 0
+    for member in names:
+        if member in ("manifest.json", "SHA256SUMS"):
+            continue
+        info = zf.getinfo(member)
+        expected = files_map.get(member) if isinstance(files_map, dict) else None
+        declared = None
+        if isinstance(expected, dict):
+            declared = expected.get("size_bytes", expected.get("size"))
+        if declared is None or not isinstance(declared, int) or isinstance(declared, bool) or declared < 0:
+            raise APIError(
+                400, "invalid_backup_manifest", f"manifest.json missing or invalid size for {member}"
+            )
+        if info.file_size != declared:
+            raise APIError(
+                400, "backup_integrity_failed", f"Archive size disagrees with manifest for {member}"
+            )
+        if declared > MAX_RESTORE_MEMBER_BYTES:
+            raise APIError(413, "member_too_large", f"Backup member exceeds per-member limit: {member}")
+        total_declared += declared
+        plan.append((member, declared))
+    if total_declared > MAX_RESTORE_TOTAL_BYTES:
+        raise APIError(413, "archive_too_large", "Backup uncompressed size exceeds restore limit")
+    free_bytes = shutil.disk_usage(str(backup_dir)).free
+    if total_declared > free_bytes:
+        raise APIError(507, "insufficient_disk_space", "Not enough disk space to extract this backup")
+    return plan
+
+
+def _copy_member_capped(zf: zipfile.ZipFile, member: str, dest: Path, declared: int) -> None:
+    """Stream one zip member to ``dest``, aborting past ``declared`` bytes.
+
+    Defense in depth for H-04: ``zipfile`` trusts the central directory, so a
+    crafted member can decompress to more than its declared ``file_size``.
+    The chunked copy enforces the manifest-declared bound during extraction
+    rather than only after the fact.
+    """
+    written = 0
+    with zf.open(member, "r") as src, open(dest, "wb") as dst:
+        while True:
+            chunk = src.read(1024 * 1024)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > declared:
+                raise APIError(
+                    400, "backup_integrity_failed", f"Member expanded beyond declared size: {member}"
+                )
+            dst.write(chunk)
+
+
 @router.post("/api/system/restore")
 async def restore_backup(
     request: Request,
@@ -641,8 +746,12 @@ async def restore_backup(
                     raise APIError(400, "unsafe_archive_member", "Backup archive contains an unsafe path")
             if "mendicant.db" not in names or "manifest.json" not in names:
                 raise APIError(400, "invalid_backup_archive", "Backup archive missing mendicant.db or manifest.json")
+            # H-04: control files are read through a byte cap (zf.read would
+            # decompress unbounded data); the manifest's declared per-member
+            # sizes are then validated BEFORE anything is extracted.
+            manifest_raw = _read_zip_member_capped(zf, "manifest.json", MAX_CONTROL_FILE_BYTES)
             try:
-                manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+                manifest = json.loads(manifest_raw.decode("utf-8"))
             except Exception as exc:
                 raise APIError(400, "invalid_backup_manifest", "manifest.json is invalid JSON") from exc
             files_map = manifest.get("files") if isinstance(manifest, dict) else None
@@ -651,19 +760,20 @@ async def restore_backup(
 
             sums_map: dict[str, str] = {}
             if "SHA256SUMS" in names:
-                for line in zf.read("SHA256SUMS").decode("utf-8", errors="replace").splitlines():
+                sums_raw = _read_zip_member_capped(zf, "SHA256SUMS", MAX_CONTROL_FILE_BYTES)
+                for line in sums_raw.decode("utf-8", errors="replace").splitlines():
                     parts = line.strip().split(None, 1)
                     if len(parts) == 2:
                         sums_map[parts[1].lstrip("*")] = parts[0].lower()
 
+            plan = _validate_restore_plan(zf, names, files_map, backup_dir)
             extracted: list[tuple[Path, str, str, int]] = []
-            for member in names:
-                if member in ("manifest.json", "SHA256SUMS"):
-                    continue
+            for member, declared in plan:
                 dest = staging_dir / member
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                with zf.open(member, "r") as src, open(dest, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                # H-04: capped streaming copy -- aborts if the member expands
+                # past its declared size instead of filling the disk first.
+                _copy_member_capped(zf, member, dest, declared)
                 data_sha = _sha256_file(dest)
                 size = dest.stat().st_size
                 expected = files_map.get(member)
@@ -679,7 +789,7 @@ async def restore_backup(
 
             sums_manifest_sha = sums_map.get("manifest.json")
             if sums_manifest_sha:
-                man_sha = hashlib.sha256(zf.read("manifest.json")).hexdigest()
+                man_sha = hashlib.sha256(manifest_raw).hexdigest()
                 if man_sha != sums_manifest_sha:
                     raise APIError(400, "backup_integrity_failed", "SHA256SUMS mismatch for manifest.json")
 
