@@ -1,0 +1,102 @@
+{
+  "observed_at": "2026-12-29T02:06:57.908098+00:00",
+  "soak_mode": "shortened local soak (NOT a 24h wall-clock soak)",
+  "duration_requested_s": 90.0,
+  "soak_wall_seconds": 90.056,
+  "parameters": {
+    "writer_tasks": 4,
+    "rows_per_tx": 5,
+    "writer_sleep_s": 0.05,
+    "checkpoint_interval_s": 10.0,
+    "backup_interval_s": 20.0
+  },
+  "workload_totals": {
+    "write_tx_count": 6033,
+    "write_tx_errors": 0,
+    "traffic_rows_written": 30165,
+    "facts_written": 6033,
+    "llm_churn_events_written": 6033,
+    "read_queries": 1710,
+    "read_errors": 0,
+    "write_error_samples": [],
+    "read_error_samples": []
+  },
+  "write_tx_latency_ms": {
+    "count": 6033,
+    "min_ms": 5.537,
+    "mean_ms": 9.188,
+    "p50_ms": 8.373,
+    "p95_ms": 13.793,
+    "p99_ms": 20.421,
+    "max_ms": 123.006
+  },
+  "wal_size": {
+    "samples": 182,
+    "max_wal_bytes": 824032,
+    "max_wal_mib": 0.786,
+    "final_wal_bytes": 0,
+    "journal_size_limit_bytes": 67108864,
+    "journal_size_limit_mib": 64.0,
+    "note": "journal_size_limit caps post-checkpoint WAL reset size; instantaneous pre-checkpoint WAL size under write bursts can exceed it and is measured separately here."
+  },
+  "db_size": {
+    "initial_db_bytes": 851968,
+    "final_db_bytes": 19275776,
+    "final_db_mib": 18.383
+  },
+  "checkpoints": {
+    "count": 9,
+    "errors": 0,
+    "total_log_frames": 0,
+    "total_checkpointed_frames": 0,
+    "final_checkpoint": {
+      "busy": 0,
+      "log_frames": 0,
+      "checkpointed_frames": 0,
+      "wal_bytes_after": 0,
+      "checked_at": "2026-12-29T02:06:57.023657+00:00"
+    }
+  },
+  "auto_backups": {
+    "created_during_soak": 5,
+    "verified_ok_count": 6,
+    "verify_failures": [],
+    "final_archive": "mendicant-backup-20261229T020657Z-9c7c43.zip",
+    "final_retained_auto_files_same_day": 1,
+    "auto_backup_audit_rows": 6
+  },
+  "restore_verification": {
+    "tool": "scripts/offline_backup_restore.py restore_backup (stdlib offline verified restore)",
+    "final_archive_restored": true,
+    "final_archive_integrity": "ok",
+    "restored_sqlite_integrity_check": "ok",
+    "restored_fk_violations": 0,
+    "restored_fact_count_matches_manifest_snapshot": true,
+    "restored_into_separate_directory": "/tmp/m4-soak-final/restored_second_location",
+    "preserved_mid_soak_hot_backup_restored_ok": true,
+    "preserved_mid_soak_hot_backup_filename": "mendicant-backup-20261229T020547Z-7138a1.zip"
+  },
+  "pragmas_observed_on_engine_connection": {
+    "journal_mode": "wal",
+    "synchronous": 1,
+    "foreign_keys": 1,
+    "busy_timeout": 30000,
+    "wal_autocheckpoint": 1000,
+    "journal_size_limit": 67108864
+  },
+  "pragmas_match_fr_nfr_02": true,
+  "pass": true,
+  "retention_sweep": {
+    "days_simulated": 45,
+    "archives_attempted_approx": 49,
+    "remaining_count": 9,
+    "remaining_distinct_days": 9,
+    "remaining_distinct_iso_weeks": 4,
+    "daily_keep_limit": 7,
+    "weekly_keep_limit": 4,
+    "union_upper_bound": 11,
+    "idempotent_second_pass_pruned": 0,
+    "manual_sentinel_preserved": true,
+    "pass": true
+  }
+}

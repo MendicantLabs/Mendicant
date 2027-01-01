@@ -1,0 +1,23 @@
+# Curated Debian bookworm main packages verified against the official bookworm
+# binary-amd64 Packages index (2026-12-28). No Kali metapackages.
+nmap
+masscan
+curl
+wget
+dnsutils
+whois
+netcat-openbsd
+socat
+git
+jq
+ca-certificates
+procps
+iputils-ping
+fping
+iproute2
+net-tools
+sqlmap
+ffuf
+gobuster
+python3-impacket
+python3-requests

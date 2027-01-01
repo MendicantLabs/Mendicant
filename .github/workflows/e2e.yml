@@ -1,0 +1,52 @@
+name: v1-e2e-gates
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci-local-full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" "mitmproxy>=12,<13"
+
+      - name: Install frontend dependencies and Playwright browsers
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run PRD ci_local.sh --full (fast tier + L5 + L4 Docker + L6 + Lighthouse)
+        env:
+          MENDICANT_PYTHON: python
+        run: ./scripts/ci_local.sh --full
+
+      - name: Upload E2E and Lighthouse failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-artifacts
+          retention-days: 14
+          path: |
+            web/test-results/
+            web/playwright-report/

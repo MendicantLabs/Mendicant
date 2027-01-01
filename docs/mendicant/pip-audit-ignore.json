@@ -1,0 +1,9 @@
+[
+  {
+    "id": "CVE-2026-137940",
+    "package": "pillow",
+    "fix_status": "no upstream fix release available (pip-audit fix_versions empty at review time; Pillow 13.0.0)",
+    "review_by": "2027-01-31",
+    "reason": "ImageMath DIV_I/MOD_I INT32_MIN/-1 SIGFPE requires calling PIL.ImageMath divide/modulo on an attacker-controlled mode-I TIFF. Repository-wide source scan of mendicant/ found zero PIL/ImageMath imports or calls (Pillow is a declared dependency used by PDF rendering dependencies such as xhtml2pdf, which does not invoke ImageMath on mode-I TIFF pixels). Gate fails if a fixed Pillow release appears without this review date being revisited before 2027-01-31."
+  }
+]

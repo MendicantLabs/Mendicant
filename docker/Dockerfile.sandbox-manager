@@ -1,0 +1,24 @@
+# sandbox-manager sidecar (sole holder of /var/run/docker.sock, control-net only).
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/opt/mendicant \
+    HOME=/tmp \
+    LANG=C.UTF-8
+
+COPY docker/requirements-sidecar.lock /tmp/requirements-sidecar.lock
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-sidecar.lock \
+    && rm -f /tmp/requirements-sidecar.lock
+
+COPY mendicant/__init__.py mendicant/version.txt /opt/mendicant/mendicant/
+COPY mendicant/sandbox/ /opt/mendicant/mendicant/sandbox/
+
+RUN groupadd -g 10001 sandboxmgr \
+    && useradd -u 10001 -g 10001 -d /nonexistent -M -s /usr/sbin/nologin sandboxmgr
+
+USER 10001:10001
+EXPOSE 8790
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD ["python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8790/healthz', timeout=2)"]
+CMD ["uvicorn", "mendicant.sandbox.docker_manager:app", "--host", "0.0.0.0", "--port", "8790", "--workers", "1", "--no-access-log"]
