@@ -1,0 +1,43 @@
+{
+  "package": "Mendicant-M6-R1",
+  "filename": "Mendicant-M6-R1.zip",
+  "version": "0.2.0a1",
+  "commit_sha": "eb89d16c31127aa2108098ceedfcbf431e12c74f",
+  "built_at_utc": "2026-12-31T07:31:05.521640+00:00",
+  "source": "git-archive(HEAD)",
+  "phase": "M6 compatibility and release (PRD Phase 6 complete; Live redesign and graph evidence included)",
+  "alembic_head": "0010_execution_readiness",
+  "new_m6_migration": false,
+  "baseline_migration_frozen": "0001_sqlite_baseline",
+  "openapi_paths": 153,
+  "openapi_operations": 186,
+  "openapi_and_types_synced": true,
+  "l4_tests_in_package": 12,
+  "verification": {
+    "fast_tier": "passed (scripts/ci_local.sh exit 0)",
+    "migration_and_drift": "passed: 0001 to 0010 upgrade, drift check (49 base tables, integrity_check ok)",
+    "migration_compatibility": "passed: populated 0007 to head upgrade with pre-migration backup, backfills, constraints, cascades, drift check, downgrade to 0007, and re-upgrade to head",
+    "backend_pytest": "528 passed in tests/, 0 skipped, 0 failed, 0 errors",
+    "frontend_vitest": "115 passed in 18 test files, 0 skipped",
+    "frontend_quality": "passed: ESLint, typecheck, OpenAPI type sync, production build, and npm audit --omit=dev (0 vulnerabilities)",
+    "full_development_npm_audit": "28 audit findings (20 moderate, 8 high); production audit remains 0 vulnerabilities",
+    "l6_cross_browser": "passed: 21 expected, 0 unexpected, 0 skipped, 0 flaky across setup, Chromium gates and Live oversight, and Chromium/Firefox/WebKit smoke",
+    "lighthouse": "passed: score 100 on all 7 pages (threshold 90)",
+    "graph_performance": "passed: 2,050-node fixture rendered 2,000 nodes with 50 ms observed long task against 200 ms budget",
+    "cleanroom_audit": "passed: 572 tracked files scanned",
+    "validate_beta": "passed on final commit eb89d16c31127aa2108098ceedfcbf431e12c74f: clean wheel from git archive, isolated install, 4 CLI smoke checks, 21 acceptance tests passed, 0 skipped",
+    "openapi_check": "openapi.json snapshot and generated web/src/api/schema.d.ts verified in sync",
+    "l4_real_docker": "NOT RUN: Docker unavailable. Current collection is 12 tests (2 new test_l4_05 readiness tests); static harness checks and collection passed.",
+    "docker_ci_tiers": "NOT RUN: scripts/ci_local.sh --with-docker and Docker portion of --full were not run here.",
+    "deployment_and_image_digests": "NOT RUN: no Docker host, live deployment smoke, or deployed running-image digest verification performed. Earlier M2/M4 digests are historical only.",
+    "target_facing_testing": "not run; deterministic fixtures only"
+  },
+  "migration_compatibility_summary": "Existing migrations 0008 (nullable draft started_at), 0009 (incarnations, participant routing, directives), and 0010 (execution outcome/provenance fields) already provide the required schema. Legacy main_agent chats keep NULL participant fields, matching legacy retests receive retester linkage, workers receive valid distinct UUID incarnations, and timeout flags backfill correctly. Startup creates an online backup before migration; production rollback uses a verified SQLite snapshot rather than downgrade.",
+  "release_documents": [
+    "docs/mendicant/compatibility-m6.md",
+    "docs/mendicant/beta-validation.md",
+    "docs/mendicant/changelog.md",
+    "docs/mendicant/agent-deploy-runbook.md"
+  ],
+  "local_modification_note": "This source tree contains local interface and remote-access changes made after the M6-R1 package commit. It is not a pristine build of commit_sha. See LOCAL_SOURCE_UPDATE.json."
+}

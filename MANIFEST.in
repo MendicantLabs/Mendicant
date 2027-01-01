@@ -1,0 +1,10 @@
+include LICENSE
+include NOTICE.md
+include README.md
+include mendicant/version.txt
+include mendicant/alembic.ini
+recursive-include mendicant/alembic *.py
+recursive-include mendicant/assets *.webp *.png *.svg
+recursive-include mendicant/armory/image_manifests *.json
+recursive-include tests *.py
+include install-pipx.sh

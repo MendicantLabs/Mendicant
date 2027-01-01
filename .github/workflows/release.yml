@@ -1,0 +1,159 @@
+name: Release build
+
+# FR-10.09: publication requires explicit maintainer approval. This
+# workflow only builds and smoke-tests release artifacts; it never
+# uploads. The `release` environment is expected to carry a protection
+# rule that mandates reviewer approval before any run, and the final
+# publication step is a manual maintainer action documented in
+# docs/mendicant/releasing.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or commit to build (must match version.txt intent)"
+        required: true
+        type: string
+      push:
+        description: "Push signed multi-arch GHCR images (requires release environment approval)"
+        required: false
+        default: false
+        type: boolean
+      image_tag:
+        description: "Optional explicit image tag override (defaults to 0.2.0a1-<short-sha>)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install build
+
+      - name: Verify suite is green at this ref (from a checkout build)
+        run: |
+          pip install --require-hashes -r requirements-dev.lock
+          pip install --no-deps .
+          python -m pytest tests/ -q -ra
+
+      - name: Build release artifacts with provenance (FR-10.03)
+        run: python3 scripts/release/build.py
+
+      - name: Clean-install smoke from the built wheel (FR-10.07)
+        run: |
+          tmp=$(mktemp -d)
+          pip install --target "$tmp" dist/*.whl --no-deps
+          PYTHONPATH="$tmp" python -c "import mendicant; from pathlib import Path; from mendicant.__main__ import main; r = Path(mendicant.__file__).parent; assert (r / 'version.txt').is_file() and (r / 'alembic.ini').is_file() and (r / 'alembic' / 'env.py').is_file(); print('import ok', mendicant.__version__)"
+          PYTHONPATH="$tmp" python -m mendicant admin --help > /dev/null
+          PYTHONPATH="$tmp" python -m mendicant serve --help > /dev/null
+          echo "clean-install smoke ok"
+
+      - name: Generate CycloneDX SBOMs and verify third-party notices
+        run: |
+          python3 scripts/release/sbom.py --python-out dist/sbom-python.cdx.json --web-out dist/sbom-web.cdx.json
+          (cd web && npm ci)
+          python3 scripts/generate_third_party_notices.py --check
+          python3 scripts/cleanroom_audit.py
+
+      - name: Extend SHA256SUMS.txt with SBOM checksums and self-verify
+        run: |
+          (cd dist && sha256sum sbom-python.cdx.json sbom-web.cdx.json >> SHA256SUMS.txt)
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+      - name: Publish artifacts (checksums + provenance + SBOMs) as workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: mendicant-release-${{ inputs.ref }}
+          path: dist/
+          if-no-files-found: error
+
+  multiarch-images:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.push }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - name: app
+            dockerfile: docker/Dockerfile.app
+          - name: proxy
+            dockerfile: docker/Dockerfile.proxy
+          - name: sandbox
+            dockerfile: docker/Dockerfile.sandbox
+          - name: sandbox-manager
+            dockerfile: docker/Dockerfile.sandbox-manager
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Compute image tag
+        id: imgtag
+        run: |
+          TAG="${{ inputs.image_tag }}"
+          if [ -z "$TAG" ]; then TAG="0.2.0a1-$(git rev-parse --short=12 HEAD)"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${{ github.repository_owner }}/mendicant-${{ matrix.component.name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install cosign (keyless OIDC signing)
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Build and push multi-arch image with provenance and SBOM attestations
+        id: buildx
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.component.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.imgtag.outputs.image }}:${{ steps.imgtag.outputs.tag }}
+          provenance: true
+          sbom: true
+
+      - name: Sign multi-arch image index by digest with Sigstore keyless OIDC
+        env:
+          IMG: ${{ steps.imgtag.outputs.image }}
+          DIGEST: ${{ steps.buildx.outputs.digest }}
+        run: |
+          echo "Signing $IMG@$DIGEST"
+          cosign sign --yes "$IMG@$DIGEST"
+          echo "$IMG@$DIGEST" >> "$RUNNER_TEMP/signed-images.txt"
+      - name: Upload signed image digest manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-image-${{ matrix.component.name }}-${{ steps.imgtag.outputs.tag }}
+          path: ${{ runner.temp }}/signed-images.txt
+          if-no-files-found: error

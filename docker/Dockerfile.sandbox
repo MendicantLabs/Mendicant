@@ -1,0 +1,80 @@
+# Mendicant per-task sandbox image (M2 default: lean Debian + Python + curated tools).
+# Base digest verified from Docker Hub registry API on 2026-12-28.
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    LANG=C.UTF-8
+
+COPY docker/sandbox-packages.txt /tmp/sandbox-packages.txt
+RUN apt-get update \
+    && grep -vE '^\s*(#|$)' /tmp/sandbox-packages.txt | xargs -r apt-get install -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /tmp/sandbox-packages.txt
+
+# Pinned Go tool releases with SHA-256 verified against official checksums.txt
+# (digests computed and cross-checked on 2026-12-28 for amd64 and arm64).
+ARG TARGETARCH=amd64
+ARG NUCLEI_VERSION=3.11.1
+ARG NUCLEI_SHA256_AMD64=ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6
+ARG NUCLEI_SHA256_ARM64=8044e3d9768ba0a744b2872c1a87e813006f013da97ca9f50f7661a4203bec07
+ARG HTTPX_VERSION=1.13.1
+ARG HTTPX_SHA256_AMD64=04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866
+ARG HTTPX_SHA256_ARM64=b31b6dab655705187cd739423125726f569286dbe11f320483e3352fa1a54e91
+ARG ASNMAP_VERSION=1.2.0
+ARG ASNMAP_SHA256_AMD64=38c732ceb6832c00475111a7972e67ba8e5012b9ea4f776108fe38198289d667
+ARG ASNMAP_SHA256_ARM64=ef46f6d4c98e663bed8043211e0057b3ba98d281161395349dcb030acb69f501
+ARG CENSYS_VERSION=2.3.0
+ARG CENSYS_WHEEL_SHA256=18280ad81a5f22892c0506def8551813991d6a3b227da5803c3f6eb4081997d7
+
+RUN set -eux; \
+    arch="$TARGETARCH"; \
+    if [ "$arch" = "amd64" ]; then ns="$NUCLEI_SHA256_AMD64"; hs="$HTTPX_SHA256_AMD64"; as="$ASNMAP_SHA256_AMD64"; \
+    elif [ "$arch" = "arm64" ]; then ns="$NUCLEI_SHA256_ARM64"; hs="$HTTPX_SHA256_ARM64"; as="$ASNMAP_SHA256_ARM64"; \
+    else echo "unsupported TARGETARCH: $arch" >&2; exit 1; fi; \
+    mkdir -p /tmp/tooldl && cd /tmp/tooldl; \
+    python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_linux_${arch}.zip', 'nuclei.zip')" \
+    && echo "$ns  nuclei.zip" | sha256sum -c - \
+    && python3 -c "import zipfile; z=zipfile.ZipFile('nuclei.zip'); open('/usr/local/bin/nuclei','wb').write(z.read('nuclei'))" \
+    && chmod 0755 /usr/local/bin/nuclei; \
+    python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/projectdiscovery/httpx/releases/download/v${HTTPX_VERSION}/httpx_${HTTPX_VERSION}_linux_${arch}.zip', 'httpx.zip')" \
+    && echo "$hs  httpx.zip" | sha256sum -c - \
+    && python3 -c "import zipfile; z=zipfile.ZipFile('httpx.zip'); open('/usr/local/bin/httpx','wb').write(z.read('httpx'))" \
+    && chmod 0755 /usr/local/bin/httpx; \
+    python3 -c "import urllib.request; urllib.request.urlretrieve('https://github.com/projectdiscovery/asnmap/releases/download/v${ASNMAP_VERSION}/asnmap_${ASNMAP_VERSION}_linux_${arch}.zip', 'asnmap.zip')" \
+    && echo "$as  asnmap.zip" | sha256sum -c - \
+    && python3 -c "import zipfile; z=zipfile.ZipFile('asnmap.zip'); open('/usr/local/bin/asnmap','wb').write(z.read('asnmap'))" \
+    && chmod 0755 /usr/local/bin/asnmap; \
+    cd / && rm -rf /tmp/tooldl
+
+# Censys is isolated from the application Python environment. All transitive
+# dependencies and the separately downloaded Censys wheel are hash-verified.
+COPY docker/requirements-censys.lock /tmp/requirements-censys.lock
+RUN python3 -m venv /opt/mendicant-censys \
+    && python3 -c "import urllib.request; urllib.request.urlretrieve('https://files.pythonhosted.org/packages/d0/b1/676fccf54dc874114db5bc1308e7a68fbc914e6c6c4bf7689060f483500d/censys-${CENSYS_VERSION}-py3-none-any.whl', '/tmp/censys-${CENSYS_VERSION}-py3-none-any.whl')" \
+    && echo "$CENSYS_WHEEL_SHA256  /tmp/censys-${CENSYS_VERSION}-py3-none-any.whl" | sha256sum -c - \
+    && /opt/mendicant-censys/bin/pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements-censys.lock \
+    && /opt/mendicant-censys/bin/pip install --no-cache-dir --no-deps /tmp/censys-${CENSYS_VERSION}-py3-none-any.whl \
+    && /opt/mendicant-censys/bin/pip check \
+    && ln -s /opt/mendicant-censys/bin/censys /usr/local/bin/censys \
+    && rm -f /tmp/censys-${CENSYS_VERSION}-py3-none-any.whl /tmp/requirements-censys.lock \
+    && command -v censys \
+    && command -v asnmap \
+    && command -v fping
+
+# Pre-fetch nuclei templates into image-owned /opt so tmpfs /home/sandbox does not hide them.
+RUN mkdir -p /opt/nuclei-templates \
+    && (nuclei -update-templates -ud /opt/nuclei-templates -timeout 5 >/dev/null 2>&1 || true)
+
+RUN groupadd -g 10001 sandbox \
+    && useradd -u 10001 -g 10001 -d /home/sandbox -m -s /bin/sh sandbox \
+    && mkdir -p /workspace \
+    && chown -R 10001:10001 /workspace /opt/nuclei-templates
+
+COPY docker/entrypoint.sandbox.sh /usr/local/bin/mendicant-sandbox-init
+RUN chmod 0755 /usr/local/bin/mendicant-sandbox-init
+
+STOPSIGNAL SIGTERM
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/mendicant-sandbox-init"]
+CMD ["/usr/bin/sleep", "infinity"]

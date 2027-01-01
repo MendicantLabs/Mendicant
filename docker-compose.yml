@@ -1,0 +1,131 @@
+name: ${COMPOSE_PROJECT_NAME:-mendicant}
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    image: mendicant/app:${MENDICANT_TAG:-0.2.0a1}
+    restart: unless-stopped
+    init: true
+    command: ["mendicant", "serve", "--host", "0.0.0.0", "--port", "8787", "--allow-remote-bind"]
+    environment:
+      MENDICANT_DATABASE_URL: sqlite+aiosqlite:////data/mendicant.db
+      MENDICANT_SECRET_KEY: ${MENDICANT_SECRET_KEY:?Set in .env}
+      MENDICANT_INTERNAL_TOKEN: ${MENDICANT_INTERNAL_TOKEN:?Set in .env}
+      MENDICANT_SANDBOX_TOKEN: ${MENDICANT_SANDBOX_TOKEN:?Set in .env}
+      MENDICANT_SANDBOX_URL: http://sandbox-manager:8790
+      MENDICANT_PROXY_CONTROL_URL: http://proxy-ingest:8791
+      MENDICANT_SANDBOX_IMAGE: ${MENDICANT_SANDBOX_IMAGE:-mendicant/sandbox:0.2.0a1}
+      MENDICANT_BIND_HOST: ${MENDICANT_BIND_HOST:-127.0.0.1}
+      MENDICANT_PUBLIC_ORIGIN: ${MENDICANT_PUBLIC_ORIGIN:-}
+      MENDICANT_SECURE_COOKIES: ${MENDICANT_SECURE_COOKIES:-}
+      MENDICANT_FORWARDED_ALLOW_IPS: ${MENDICANT_FORWARDED_ALLOW_IPS:-}
+      WEB_CONCURRENCY: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${MENDICANT_BIND_HOST:-127.0.0.1}:${MENDICANT_PORT:-8787}:8787"
+    volumes:
+      - mendicant-data:/data
+    networks:
+      public-egress-net: {}
+      control-net: {}
+      ingest-net:
+        aliases:
+          - app-ingest
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8787/api/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  proxy:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.proxy
+    image: mendicant/proxy:${MENDICANT_TAG:-0.2.0a1}
+    restart: unless-stopped
+    init: true
+    command: ["python", "-m", "mendicant.proxy.service"]
+    environment:
+      MENDICANT_INTERNAL_TOKEN: ${MENDICANT_INTERNAL_TOKEN:?Set in .env}
+      MENDICANT_APP_INGEST_URL: http://app-ingest:8787/internal/traffic/ingest
+      MENDICANT_PROXY_CA_DIR: /data/proxy
+      MENDICANT_CONTROL_NET_CIDRS: ${MENDICANT_CONTROL_NET_CIDRS:-}
+      MENDICANT_PROXY_SSL_INSECURE: ${MENDICANT_PROXY_SSL_INSECURE:-0}
+    volumes:
+      - proxy-data:/data/proxy
+    networks:
+      public-egress-net: {}
+      ingest-net:
+        aliases:
+          - proxy-ingest
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8792/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  sandbox-manager:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.sandbox-manager
+    image: mendicant/sandbox-manager:${MENDICANT_TAG:-0.2.0a1}
+    restart: unless-stopped
+    init: true
+    command: ["uvicorn", "mendicant.sandbox.docker_manager:app", "--host", "0.0.0.0", "--port", "8790", "--workers", "1", "--no-access-log"]
+    environment:
+      MENDICANT_SANDBOX_TOKEN: ${MENDICANT_SANDBOX_TOKEN:?Set in .env}
+      MENDICANT_PROXY_CONTAINER: ${MENDICANT_PROXY_CONTAINER:-}
+      MENDICANT_ALLOWED_SANDBOX_IMAGES: ${MENDICANT_SANDBOX_IMAGE:-mendicant/sandbox:0.2.0a1}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-999}"
+    networks:
+      - control-net
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8790/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  mendicant-data:
+  proxy-data:
+
+networks:
+  public-egress-net:
+    driver: bridge
+  control-net:
+    internal: true
+    driver: bridge
+  ingest-net:
+    internal: true
+    driver: bridge

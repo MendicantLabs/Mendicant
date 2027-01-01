@@ -1,0 +1,283 @@
+{
+  "builtins": {
+    "bash": {
+      "executables": [
+        "sh"
+      ],
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ]
+    },
+    "http_request": {
+      "control_route": "/v1/listeners/{task_id}/http",
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ]
+    }
+  },
+  "catalog_sha256": "7fe9691f04edbec6824637c7705964b7190e7aa553fbe993462d334c17fff2ab",
+  "image": "mendicant/sandbox:0.2.0a1",
+  "manifest_version": "2026.12.30.1",
+  "schema_version": 1,
+  "tools": {
+    "asnmap": {
+      "credential_references": [],
+      "executables": [
+        "asnmap"
+      ],
+      "install": {
+        "kind": "github-release",
+        "sha256": {
+          "amd64": "38c732ceb6832c00475111a7972e67ba8e5012b9ea4f776108fe38198289d667",
+          "arm64": "ef46f6d4c98e663bed8043211e0057b3ba98d281161395349dcb030acb69f501"
+        },
+        "source": "https://github.com/projectdiscovery/asnmap/releases/download/v1.2.0"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "1.2.0"
+    },
+    "censys-cli": {
+      "credential_references": [
+        "env:CENSYS_API_ID",
+        "env:CENSYS_API_SECRET"
+      ],
+      "executables": [
+        "censys"
+      ],
+      "install": {
+        "kind": "isolated-python-venv",
+        "package": "censys",
+        "path": "/opt/mendicant-censys",
+        "wheel_sha256": "18280ad81a5f22892c0506def8551813991d6a3b227da5803c3f6eb4081997d7"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "2.3.0"
+    },
+    "ffuf": {
+      "credential_references": [],
+      "executables": [
+        "ffuf"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "ffuf",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    },
+    "fping": {
+      "credential_references": [],
+      "executables": [
+        "fping"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "fping",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress"
+      ],
+      "required_capabilities": [
+        "NET_RAW"
+      ],
+      "version": "debian-bookworm"
+    },
+    "gobuster": {
+      "credential_references": [],
+      "executables": [
+        "gobuster"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "gobuster",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    },
+    "httpx": {
+      "credential_references": [],
+      "executables": [
+        "httpx"
+      ],
+      "install": {
+        "kind": "github-release",
+        "sha256": {
+          "amd64": "04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866",
+          "arm64": "b31b6dab655705187cd739423125726f569286dbe11f320483e3352fa1a54e91"
+        },
+        "source": "https://github.com/projectdiscovery/httpx/releases/download/v1.13.1"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "1.13.1"
+    },
+    "impacket": {
+      "credential_references": [],
+      "executables": [
+        "impacket-secretsdump",
+        "impacket-psexec",
+        "impacket-wmiexec"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "python3-impacket",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    },
+    "masscan": {
+      "credential_references": [],
+      "executables": [
+        "masscan"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "masscan",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress"
+      ],
+      "required_capabilities": [
+        "NET_RAW"
+      ],
+      "version": "debian-bookworm"
+    },
+    "netcat": {
+      "credential_references": [],
+      "executables": [
+        "nc",
+        "netcat"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "netcat-openbsd",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    },
+    "nmap": {
+      "credential_references": [],
+      "executables": [
+        "nmap"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "nmap",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress"
+      ],
+      "required_capabilities": [
+        "NET_RAW"
+      ],
+      "version": "debian-bookworm"
+    },
+    "nuclei": {
+      "credential_references": [],
+      "executables": [
+        "nuclei"
+      ],
+      "install": {
+        "kind": "github-release",
+        "sha256": {
+          "amd64": "ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6",
+          "arm64": "8044e3d9768ba0a744b2872c1a87e813006f013da97ca9f50f7661a4203bec07"
+        },
+        "source": "https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "3.11.1"
+    },
+    "socat": {
+      "credential_references": [],
+      "executables": [
+        "socat"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "socat",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    },
+    "sqlmap": {
+      "credential_references": [],
+      "executables": [
+        "sqlmap"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "sqlmap",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    },
+    "whois": {
+      "credential_references": [],
+      "executables": [
+        "whois"
+      ],
+      "install": {
+        "kind": "apt",
+        "package": "whois",
+        "release": "debian-bookworm"
+      },
+      "network_modes": [
+        "bridge_egress",
+        "proxy_only"
+      ],
+      "required_capabilities": [],
+      "version": "debian-bookworm"
+    }
+  }
+}
