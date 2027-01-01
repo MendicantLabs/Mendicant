@@ -64,6 +64,25 @@ def _check_not_internal(rel_path: str) -> None:
         raise APIError(400, "protected_path", "operations on .artifacts are not permitted")
 
 
+def _check_resolved_not_internal(root: Path, target: Path) -> None:
+    """H-03: reject a target that RESOLVES under the protected ``.artifacts`` dir.
+
+    ``_check_not_internal`` only inspects the first component of the *raw*
+    relative path, so a symlink inside the workspace pointing at
+    ``.artifacts/...`` slips past it. Comparing the resolved target's
+    workspace-relative path catches that indirection. ``target`` must already
+    have been validated to lie inside ``root`` by ``_resolve_inside``.
+    """
+    root_res = root.resolve()
+    try:
+        rel = target.relative_to(root_res)
+    except ValueError:
+        # _resolve_inside already rejects escapes; fail closed regardless.
+        raise APIError(400, "path_traversal", "resolved path escapes workspace root")
+    if rel.parts and rel.parts[0] == ".artifacts":
+        raise APIError(400, "protected_path", "operations on .artifacts are not permitted")
+
+
 @router.get("/api/workspace")
 async def list_workspace(
     request: Request,
@@ -118,7 +137,11 @@ async def list_workspace(
 @router.get("/api/workspace/file")
 async def download_workspace_file(request: Request, task_id: str | None = None, path: str = Query(...)):
     root, _ = await _workspace_root(request, task_id)
+    # H-03: download previously skipped the internal-path guard entirely;
+    # check the raw path AND the resolved target (symlink indirection).
+    _check_not_internal(path or "")
     target = _resolve_inside(root, path)
+    _check_resolved_not_internal(root, target)
     if not target.exists() or not target.is_file():
         raise APIError(404, "workspace_file_not_found", "Workspace file not found")
     try:
@@ -166,6 +189,9 @@ async def upload_workspace_file(
     if safe_name in ("", ".", ".."):
         safe_name = "upload.bin"
     dest = _resolve_inside(root, (rel_dir.rstrip("/") + "/" if rel_dir else "") + safe_name)
+    # H-03: resolved-target guard (the parent check above catches rel_dir
+    # symlink indirection; this also covers the final component).
+    _check_resolved_not_internal(root, dest)
     parent.mkdir(parents=True, exist_ok=True)
     tmp_name: str | None = None
     size = 0
@@ -214,13 +240,24 @@ async def delete_workspace_file(request: Request, task_id: str | None = None, pa
     sf = get_session_factory(request)
     root, label = await _workspace_root(request, task_id)
     _check_not_internal(path or "")
+    # Validate the RESOLVED target stays inside the workspace and outside
+    # .artifacts (catches symlink indirection). H-03.
     target = _resolve_inside(root, path)
-    if not target.exists() and not target.is_symlink():
+    _check_resolved_not_internal(root, target)
+    # H-03: operate on the UNRESOLVED leaf so deleting a symlink removes the
+    # symlink itself rather than its target. `path` is a safe relative path
+    # here (_resolve_inside rejected absolute/escaping components), so
+    # `root / path` is the leaf entry inside the workspace.
+    leaf = root / path
+    if not leaf.exists() and not leaf.is_symlink():
         raise APIError(404, "workspace_file_not_found", "Workspace file not found")
-    if target.is_dir() and not target.is_symlink():
+    if leaf.is_symlink():
+        leaf.unlink()  # remove the link, not what it points at
+    elif leaf.is_dir():
         raise APIError(400, "directory_delete_refused", "Directory deletion is not allowed")
-    target.unlink()
-    rel_deleted = target.relative_to(root.resolve()).as_posix()
+    else:
+        leaf.unlink()
+    rel_deleted = leaf.relative_to(root).as_posix()
 
     async def _audit(session):
         await write_audit(
